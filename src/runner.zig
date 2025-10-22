@@ -1,0 +1,368 @@
+const std = @import("std");
+const types = @import("types.zig");
+const level = @import("level.zig");
+const Allocator = std.mem.Allocator;
+
+const Pos = types.Pos;
+const Action = types.Action;
+const State = types.State;
+const Tile = types.Tile;
+const Level = level.Level;
+
+const maxTileX = types.maxTileX;
+const maxTileY = types.maxTileY;
+const yMove = types.yMove;
+const xMove = types.xMove;
+const tileW = types.tileWidth;
+const tileH = types.tileHeight;
+const H2 = types.H2;
+const W2 = types.W2;
+const H4 = types.H4;
+const W4 = types.W4;
+
+var runner_instance: *Runner = undefined;
+
+pub const Runner = struct {
+    allocator: Allocator,
+    pos: Pos = .{},
+    state: u8 = State.OK_TO_MOVE,
+    action: i16 = Action.UNKNOWN,
+    lastLeftRight: i16 = Action.UNKNOWN,
+
+    pub fn init(allocator: Allocator) !*Runner {
+        const runner = try allocator.create(Runner);
+        runner_instance = runner;
+        runner.* = .{
+            .allocator = allocator,
+        };
+        return runner;
+    }
+
+    pub fn deinit(self: *Runner) void {
+        self.allocator.destroy(self);
+    }
+
+    pub fn instance() *Runner {
+        return runner_instance;
+    }
+};
+
+// ---------------------------------------------------------------------------
+// moveRunner
+// ---------------------------------------------------------------------------
+pub fn moveRunner(keyAction: i16) void {
+    const runner = Runner.instance();
+    const x: usize = @intCast(runner.pos.x);
+    const xOffset: i16 = runner.pos.xOffset;
+    const y: usize = @intCast(runner.pos.y);
+    const yOffset: i16 = runner.pos.yOffset;
+
+    // std.debug.print("{}\n", .{keyAction});
+
+    const map = &Level.instance().tiles;
+    var curState: i16 = 0;
+    const curToken: i16 = map[x][y].base;
+    var nextToken: i16 = 0;
+
+    // Ladder or bar (and on bar only when yOffset == 0)
+    if (curToken == Tile.LADDR or (curToken == Tile.BAR and yOffset == 0)) {
+        curState = 1; // STATE_OK_TO_MOVE -> replace with your constant if available
+    } else if (yOffset < 0) {
+        curState = 2; // STATE_FALLING
+    } else if (y < maxTileY) {
+        nextToken = map[x][y + 1].act;
+        if (nextToken == Tile.EMPTY) {
+            curState = 2; // falling
+        } else if (nextToken == Tile.BLOCK or nextToken == Tile.LADDR or nextToken == Tile.SOLID) {
+            curState = 1; // ok to move
+        } else if (nextToken == Tile.GUARD) {
+            curState = 1;
+        } else {
+            curState = 2;
+        }
+    } else {
+        // y == maxTileY
+        curState = 1;
+    }
+
+    if (curState == 2) { // FALLING
+        // recompute nextToken for checks
+        nextToken = if (y < maxTileY) map[x][y + 1].act else Tile.BLOCK;
+        const stayCurrPos: bool = (y >= maxTileY) or
+            (nextToken == Tile.BLOCK) or (nextToken == Tile.SOLID) or (nextToken == Tile.GUARD);
+        runnerMoveStep(Action.FALL, stayCurrPos);
+        return;
+    }
+
+    // ----- Check Key Action -----
+    var moveStep: i16 = Action.STOP;
+    var stayCurrPos: bool = true;
+
+    switch (keyAction) {
+        Action.UP => {
+            stayCurrPos = (y <= 0) or ((map[x][y - 1].act) == Tile.BLOCK) or
+                (map[x][y - 1].act == Tile.SOLID) or (map[x][y - 1].act == Tile.TRAP);
+            if (y > 0 and map[x][y].base != Tile.LADDR and yOffset < types.H4 and yOffset > 0 and map[x][y + 1].base == Tile.LADDR) {
+                stayCurrPos = true;
+                moveStep = Action.UP;
+                std.debug.print("??up\n", .{});
+            } else if (!(map[x][y].base != Tile.LADDR and (yOffset <= 0 or map[x][y + 1].base != Tile.LADDR) or
+                         (yOffset <= 0 and stayCurrPos))) {
+                moveStep = Action.UP;
+                std.debug.print("!!up\n", .{});
+            }
+        },
+        Action.DOWN => {
+            stayCurrPos = (y >= maxTileY) or ((map[x][y + 1].act) == Tile.BLOCK) or (map[x][y + 1].act == Tile.SOLID);
+            if (!(yOffset >= 0 and stayCurrPos)) moveStep = Action.DOWN;
+        },
+        Action.LEFT => {
+            stayCurrPos = (x <= 0) or (map[x - 1][y].act == Tile.BLOCK) or (map[x - 1][y].act == Tile.SOLID) or (map[x - 1][y].act == Tile.TRAP);
+            if (!(xOffset <= 0 and stayCurrPos)) moveStep = Action.LEFT;
+        },
+        Action.RIGHT => {
+            stayCurrPos = (x >= maxTileX) or (map[x + 1][y].act == Tile.BLOCK) or (map[x + 1][y].act == Tile.SOLID) or (map[x + 1][y].act == Tile.TRAP);
+            if (!(xOffset >= 0 and stayCurrPos)) moveStep = Action.RIGHT;
+        },
+        // Action.DIG_LEFT, Action.DIG_RIGHT => {
+        //     if (ok2Dig(keyAction)) {
+        //         runnerMoveStep(keyAction, stayCurrPos);
+        //         digHole(keyAction);
+        //     } else {
+        //         runnerMoveStep(Action.STOP, stayCurrPos);
+        //     }
+        //     keyAction = Action.STOP;
+        //     return;
+        // },
+        else => {},
+    }
+
+    runnerMoveStep(moveStep, stayCurrPos);
+}
+
+// ---------------------------------------------------------------------------
+// runnerMoveStep
+// ---------------------------------------------------------------------------
+pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
+    // std.debug.print("{} {}\n", .{action, stayCurrPos});
+    const runner = Runner.instance();
+    var x: usize = @intCast(runner.pos.x);
+    var xOffset: i16 = runner.pos.xOffset;
+    var y: usize = @intCast(runner.pos.y);
+    var yOffset: i16 = runner.pos.yOffset;
+
+    const map = &Level.instance().tiles;
+
+    var curToken: i16 = 0;
+    // var nextToken: i16 = 0;
+    var centerX: i16 = Action.STOP;
+    var centerY: i16 = Action.STOP;
+    // const curShape: []const u8 = "";//runner.shape;
+    var newShape: []const u8 = "";//runner.shape;
+
+    // interpret action for center movement
+    switch (action) {
+        Action.DIG_LEFT, Action.DIG_RIGHT => {
+            xOffset = 0;
+            yOffset = 0;
+        },
+        Action.UP, Action.DOWN, Action.FALL => {
+            if (xOffset > 0) {
+                centerX = Action.LEFT;
+            }
+            else if (xOffset < 0) {
+                centerX = Action.RIGHT;
+            }
+        },
+        Action.LEFT, Action.RIGHT => {
+            if (yOffset > 0) {
+                centerY = Action.UP;
+            }
+            else if (yOffset < 0) {
+                centerY = Action.DOWN;
+            }
+        },
+        else => {},
+    }
+
+    curToken = map[x][y].base;
+
+    // UP
+    if (action == Action.UP) {
+        yOffset -= yMove;
+        if (stayCurrPos and yOffset < 0) {
+            yOffset = 0;
+        } else if (yOffset < -H2) {
+            if (curToken == Tile.BLOCK or curToken == Tile.HLADR) curToken = Tile.EMPTY;
+            map[x][y].act = curToken;
+            y -= 1;
+            yOffset = tileH + yOffset;
+            // if (map[x][y].act == Tile.GUARD and guardAlive(x, y)) setRunnerDead();
+        }
+        newShape = "runUpDn";
+    }
+
+    if (centerY == Action.UP) {
+        yOffset -= yMove;
+        if (yOffset < 0) yOffset = 0;
+    }
+
+    // DOWN / FALL
+    if (action == Action.DOWN or action == Action.FALL) {
+        var holdOnBar: bool = false;
+        if (curToken == Tile.BAR) {
+            if (yOffset < 0) {
+                holdOnBar = true;
+            } else if (action == Action.DOWN and y < maxTileY and map[x][y + 1].act != Tile.LADDR) {
+                // force to fall
+                // leave `action` as Action.FALL for shape handling below
+                // shadowing `action` not allowed; we'll use a local flag
+            }
+        }
+
+        yOffset += yMove;
+
+        if (holdOnBar and yOffset >= 0) {
+            yOffset = 0;
+            // fall-bar state
+            // we'll set shape below
+        }
+        if (stayCurrPos and yOffset > 0) {
+            yOffset = 0;
+        } else if (yOffset > H2) {
+            if (curToken == Tile.BLOCK or curToken == Tile.HLADR) curToken = Tile.EMPTY;
+            map[x][y].act = curToken;
+            y += 1;
+            yOffset = yOffset - tileH;
+            // if (map[x][y].act == Tile.GUARD and guardAlive(x, y)) setRunnerDead();
+        }
+
+        if (action == Action.DOWN) {
+            newShape = "runUpDn";
+        } else {
+            // Action.FALL or Action.FALL_BAR
+            if (y < maxTileY and map[x][y + 1].act == Tile.GUARD) {
+                // const id = getGuardId(x, y + 1);
+                // clamp yOffset to guard pos if needed (assumes guard has pos.yOffset)
+                // const guardYOffset = getGuardPosYOffset(id);
+                // if (yOffset > guardYOffset) yOffset = guardYOffset;
+            }
+
+            if (action == Action.FALL_BAR) {
+                if (runner.lastLeftRight == Action.LEFT) {
+            newShape = "barLeft";
+                } else {
+                    newShape = "barRight";
+                }
+            } else {
+                if (runner.lastLeftRight == Action.LEFT) {
+                    newShape = "fallLeft";
+                } else {
+                    newShape = "fallRight";
+                }
+            }
+        }
+    }
+
+    if (centerY == Action.DOWN) {
+        yOffset += yMove;
+        if (yOffset > 0) yOffset = 0;
+    }
+
+    // LEFT
+    if (action == Action.LEFT) {
+        xOffset -= xMove;
+        if (stayCurrPos and xOffset < 0) {
+            xOffset = 0;
+        } else if (xOffset < -W2) {
+            if (curToken == Tile.BLOCK or curToken == Tile.HLADR) curToken = Tile.EMPTY;
+            map[x][y].act = curToken;
+            x -= 1;
+            xOffset = tileW + xOffset;
+            // if (map[x][y].act == Tile.GUARD and guardAlive(x, y)) setRunnerDead();
+        }
+        if (curToken == Tile.BAR) {
+            newShape = "barLeft"; 
+        } else {
+            newShape = "runLeft";
+        }
+    }
+
+    if (centerX == Action.LEFT) {
+        xOffset -= xMove;
+        if (xOffset < 0) xOffset = 0;
+    }
+
+    // RIGHT
+    if (action == Action.RIGHT) {
+        xOffset += xMove;
+        if (stayCurrPos and xOffset > 0) {
+            xOffset = 0;
+        } else if (xOffset > W2) {
+            if (curToken == Tile.BLOCK or curToken == Tile.HLADR) curToken = Tile.EMPTY;
+            map[x][y].act = curToken;
+            x += 1;
+            xOffset = xOffset - tileW;
+            // if (map[x][y].act == Tile.GUARD and guardAlive(x, y)) setRunnerDead();
+        }
+        // if (curToken == Tile.BAR) newShape = "barRight"; else newShape = "runRight";
+    }
+
+    if (centerX == Action.RIGHT) {
+        xOffset += xMove;
+        if (xOffset > 0) xOffset = 0;
+    }
+
+    // STOP vs movement finalization
+    if (action == Action.STOP) {
+        if (runner.action == Action.FALL) {
+            // soundStop(soundFall);
+            // soundPlay("down");
+        }
+        if (runner.action != Action.STOP) {
+            // runner.sprite.stop();
+            runner.action = Action.STOP;
+        }
+    } else {
+        // update sprite positions - ensure arithmetic types match your definitions
+        // runner.sprite.x = (x * tileW + xOffset) * tileScale;
+        // runner.sprite.y = (y * tileH + yOffset) * tileScale;
+        runner.pos = Pos{ .x = @intCast(x), .y = @intCast(y), .xOffset = xOffset, .yOffset = yOffset };
+        // if (curShape != newShape) {
+            // runner.sprite.gotoAndPlay(newShape);
+            // runner.shape = newShape;
+        // }
+        if (action != runner.action) {
+            // if (runner.action == Action.FALL) {
+            //     soundStop(soundFall);
+            //     soundPlay("down");
+            // } else if (action == Action.FALL) {
+            //     soundPlay(soundFall);
+            // }
+            // runner.sprite.play();
+        }
+        if (action == Action.LEFT or action == Action.RIGHT) runner.lastLeftRight = action;
+        runner.action = action;
+    }
+
+    map[x][y].act = Tile.RUNNER;
+
+    // Check runner to get gold (MAX MOVE MUST < H4 & W4)
+    if (map[x][y].base == Tile.GOLD and
+        ((! (xOffset != 0) and yOffset >= 0 and yOffset < H4) or
+         ((! (yOffset != 0) and xOffset >= 0 and xOffset < W4)) or
+         (y < maxTileY and map[x][y + 1].base == Tile.LADDR and yOffset < H4)
+        )) {
+        // removeGold(x, y);
+        // soundPlay("getGold");
+        // decGold();
+        // if (playMode == PLAY_CLASSIC or playMode == PLAY_AUTO or playMode == PLAY_DEMO) {
+        //     drawScore(SCORE_GET_GOLD);
+        // } else {
+        //     drawGold(1);
+        // }
+    }
+
+    // check collision with guard
+    // checkCollision(x, y);
+}

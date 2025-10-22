@@ -23,20 +23,13 @@ pub fn build(b: *std.Build) void {
         target,
         optimize,
         .{
-            .additional_deps = &.{
-                .{
-                    .name = "za",
-                    .mod = dep_zalgebra.module("zalgebra"),
-                },
-                .{
-                    .name = "game",
-                    .mod = dep_game.module("game_zig"),
-                },
-                .{
-                    .name = "lode_runner",
-                    .mod = mod
-                }
-            },
+            .additional_deps = &.{ .{
+                .name = "za",
+                .mod = dep_zalgebra.module("zalgebra"),
+            }, .{
+                .name = "game",
+                .mod = dep_game.module("game_zig"),
+            }, .{ .name = "lode_runner", .mod = mod } },
         },
     );
     const install_cmd = b.addInstallArtifact(exe, .{});
