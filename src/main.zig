@@ -10,6 +10,7 @@ const Level = lr.Level;
 const Action = lr.Action;
 const Tile = lr.Tile;
 const Enemies = lr.Enemies;
+const Animations = lr.Animations;
 
 const jok = @import("jok");
 const imgui = jok.imgui;
@@ -24,12 +25,14 @@ var scale: f32 = 1.0;
 var rotate: f32 = 0.0;
 var translate: [2]f32 = .{ 0, 0 };
 
-var level: *lr.Level = undefined;
-var enemies: *lr.Enemies = undefined;
-var runner: *lr.Runner = undefined;
+var level: *Level = undefined;
+var enemies: *Enemies = undefined;
+var runner: *Runner = undefined;
+var anims: *Animations = undefined;
 
 pub fn init(ctx: jok.Context) !void {
     const allocator = ctx.allocator();
+    anims = try Animations.init(allocator);
     enemies = try Enemies.init(allocator);
     runner = try Runner.init(allocator);
     level = try Level.init(allocator, "", 0);
@@ -91,19 +94,26 @@ pub fn update(ctx: jok.Context) !void {
     try engine.update(ctx.deltaSeconds() * 0.9);
 
     var input: i16 = runner.lastLeftRight; //  Action.UNKNOWN;
+    runner.lastLeftRight = Action.UNKNOWN;
     if (engine.input_state.isActionDown("left")) {
         input = Action.LEFT;
+        runner.lastLeftRight = Action.LEFT;
     }
     if (engine.input_state.isActionDown("right")) {
         input = Action.RIGHT;
+        runner.lastLeftRight = Action.RIGHT;
+    }
+    if (engine.input_state.isActionDown("dig_left")) {
+        input = Action.DIG_LEFT;
+    }
+    if (engine.input_state.isActionDown("dig_right")) {
+        input = Action.DIG_RIGHT;
     }
     if (engine.input_state.isActionDown("up")) {
         input = Action.UP;
-        runner.lastLeftRight = Action.UNKNOWN;
     }
     if (engine.input_state.isActionDown("down")) {
         input = Action.DOWN;
-        runner.lastLeftRight = Action.UNKNOWN;
     }
 
     lr.runner.moveRunner(input);
@@ -226,5 +236,6 @@ pub fn quit(ctx: jok.Context) void {
     level.deinit();
     runner.deinit();
     enemies.deinit();
+    anims.deinit();
     game.engine.cleanup();
 }

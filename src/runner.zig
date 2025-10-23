@@ -131,16 +131,16 @@ pub fn moveRunner(keyAction: i16) void {
             stayCurrPos = (x >= maxTileX) or (map[x + 1][y].act == Tile.BLOCK) or (map[x + 1][y].act == Tile.SOLID) or (map[x + 1][y].act == Tile.TRAP);
             if (!(xOffset >= 0 and stayCurrPos)) moveStep = Action.RIGHT;
         },
-        // Action.DIG_LEFT, Action.DIG_RIGHT => {
-        //     if (ok2Dig(keyAction)) {
-        //         runnerMoveStep(keyAction, stayCurrPos);
-        //         digHole(keyAction);
-        //     } else {
-        //         runnerMoveStep(Action.STOP, stayCurrPos);
-        //     }
-        //     keyAction = Action.STOP;
-        //     return;
-        // },
+        Action.DIG_LEFT, Action.DIG_RIGHT => {
+            if (ok2Dig(keyAction)) {
+                runnerMoveStep(keyAction, stayCurrPos);
+                digHole(keyAction);
+            } else {
+                runnerMoveStep(Action.STOP, stayCurrPos);
+            }
+            // keyAction = Action.STOP;
+            return;
+        },
         else => {},
     }
 
@@ -372,4 +372,79 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
 
     // check collision with guard
     // checkCollision(x, y);
+}
+
+//Page 276 misc.c (book)
+fn ok2Dig(nextMove: i16) bool {
+    const runner = Runner.instance();
+    const x: usize = @intCast(runner.pos.x);
+    const y: usize = @intCast(runner.pos.y);
+
+    const map = &Level.instance().tiles;
+    var rc: bool = false;
+
+    if (nextMove == Action.DIG_LEFT) {
+        // debug("[x-1][y+1] = " + map[x-1][y+1].act + " [x-1][y] = " + map[x-1][y].act +
+        // "[x-1][y].base = " + map[x-1][y].base );
+
+        if (y < maxTileY and x > 0 and map[x - 1][y + 1].act == Tile.BLOCK and
+            map[x - 1][y].act == Tile.EMPTY and map[x - 1][y].base != Tile.GOLD)
+        {
+            rc = true;
+        }
+    }
+    if (nextMove == Action.DIG_RIGHT) {
+        // debug("[x+1][y+1] = " + map[x+1][y+1].act + " [x+1][y] = " + map[x+1][y].act +
+        // "[x+1][y].base = " + map[x+1][y].base );
+
+        if (y < maxTileY and x < maxTileX and map[x + 1][y + 1].act == Tile.BLOCK and
+            map[x + 1][y].act == Tile.EMPTY and map[x + 1][y].base != Tile.GOLD)
+        {
+            rc = true;
+        }
+    }
+
+    return rc;
+}
+
+fn digHole(action: i16) void {
+    std.debug.print("dig {}!\n", .{action});
+    const runner = Runner.instance();
+    var x: usize = @intCast(runner.pos.x);
+    var y: usize = @intCast(runner.pos.y);
+
+    var map = &Level.instance().tiles;
+	// var holeShape;
+	
+	if(action == Action.DIG_LEFT) {
+		x = runner.pos.x-1;
+		y = runner.pos.y;
+		
+		// runner.shape = "digLeft";
+		// holeShape = "digHoleLeft";
+
+	} else { //DIG RIGHT
+		
+		x = runner.pos.x+1;
+		y = runner.pos.y;
+		
+		// runner.shape = "digRight";
+		// holeShape = "digHoleRight";
+	}
+	
+	// soundPlay(soundDig);
+	// map[x][y+1].bitmap.set({alpha:0}); //hide block (replace with digging image)
+	map[x][y+1].c = '?';
+
+	// runner.sprite.gotoAndPlay(runner.shape);
+		
+	// holeObj.sprite.gotoAndPlay(holeShape);
+	// holeObj.action = ACT_DIGGING;
+	// holeObj.pos = { x: x, y: y };
+	// holeObj.sprite.setTransform(x * tileWScale, y * tileHScale,tileScale, tileScale);
+		
+	// the callback is called each time a sequence completes:
+	// holeObj.sprite.on("animationend", digComplete);
+
+	// mainStage.addChild(holeObj.sprite); 
 }
