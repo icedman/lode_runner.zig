@@ -32,6 +32,9 @@ var anims: *Animations = undefined;
 
 pub fn init(ctx: jok.Context) !void {
     const allocator = ctx.allocator();
+
+    lr.randSeed(0);
+
     anims = try Animations.init(allocator);
     enemies = try Enemies.init(allocator);
     runner = try Runner.init(allocator);
@@ -116,6 +119,7 @@ pub fn update(ctx: jok.Context) !void {
         input = Action.DOWN;
     }
 
+    anims.update();
     lr.runner.moveRunner(input);
     lr.guard.moveGuard();
 
@@ -152,6 +156,7 @@ pub fn draw(ctx: jok.Context) !void {
         for (0..level.width) |x| {
             const t = level.tiles[x][y];
             if (t.base == Tile.EMPTY) continue;
+            if (t.base == Tile.HLADR) continue;
             const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
             // const v2 = Vec3.new(@as(f32, @floatFromInt(TW * (x + 1))), @as(f32, @floatFromInt(TW * (y + 1))), 0);
             const tc: [2:0]u8 = .{ t.c, 0 };
@@ -167,13 +172,14 @@ pub fn draw(ctx: jok.Context) !void {
     // guards
     for (0..enemies.count) |idx| {
         const g = &enemies.guards[idx];
+        if (g.action == lr.types.Action.REBORN) continue;
         const x = g.pos.x;
         const y = g.pos.y;
         const xo = g.pos.xOffset;
         const yo = g.pos.yOffset;
         const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
         const v2 = Vec3.new(@as(f32, @floatFromInt(xo)), @as(f32, @floatFromInt(yo)), 0);
-        const tc: [2:0]u8 = .{ 'G', 0 };
+        const tc: [2:0]u8 = if (g.hasGold > 0) .{ 'V', 0 } else .{ 'G', 0 };
         try cx.save();
         cx.translate(v1.x(), v1.y(), 0);
         cx.translate(v2.x(), v2.y(), 0);

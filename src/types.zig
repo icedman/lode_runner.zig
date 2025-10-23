@@ -7,6 +7,12 @@ pub const Pos = struct {
     yOffset: i16 = 0,
 };
 
+pub const Hole = struct {
+    x: u16 = 0,
+    y: u16 = 0,
+    action: i16 = 0,
+};
+
 pub const Action = struct {
     pub const UNKNOWN = -1;
     pub const STOP = 0;
@@ -19,9 +25,11 @@ pub const Action = struct {
     pub const DIG_LEFT = 7;
     pub const DIG_RIGHT = 8;
     pub const DIGGING = 9;
-    pub const IN_HOLE = 10;
-    pub const CLIMB_OUT = 11;
-    pub const REBORN = 12;
+    pub const FILLING = 10;
+    pub const IN_HOLE = 11;
+    pub const CLIMB_OUT = 12;
+    pub const REBORN = 13;
+    pub const DEAD = 14;
 };
 
 pub const State = struct {
@@ -69,3 +77,27 @@ pub const H4 = tileWidth / 4;
 
 pub const xMove = 2 / scaleDown;
 pub const yMove = 2 / scaleDown;
+
+var r: std.Random.DefaultPrng = std.Random.DefaultPrng.init(0);
+var rand: std.Random = r.random();
+
+/// Seed the random number generator to a particular state
+pub fn randSeed(seed: u64) void {
+    r = std.Random.DefaultPrng.init(seed);
+    rand = r.random();
+}
+
+/// A random `u64`
+pub fn randU64() u64 {
+    return rand.int(u64);
+}
+
+/// A random float between min and max
+pub fn randFloat(min: f32, max: f32) f32 {
+    return min + rand.float(f32) * (max - min);
+}
+
+/// A random int between min and max (inclusive)
+pub fn randInt(min: i32, max: i32) i32 {
+    return rand.intRangeAtMost(i32, min, max);
+}

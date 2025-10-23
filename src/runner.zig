@@ -1,6 +1,8 @@
 const std = @import("std");
 const types = @import("types.zig");
 const level = @import("level.zig");
+const anim = @import("anim.zig");
+const grd = @import("guard.zig");
 const Allocator = std.mem.Allocator;
 
 const Pos = types.Pos;
@@ -8,6 +10,8 @@ const Action = types.Action;
 const State = types.State;
 const Tile = types.Tile;
 const Level = level.Level;
+const Hole = types.Hole;
+const Anim = anim.Anim;
 
 const maxTileX = types.maxTileX;
 const maxTileY = types.maxTileY;
@@ -21,12 +25,21 @@ const H4 = types.H4;
 const W4 = types.W4;
 
 var runner_instance: *Runner = undefined;
+var holes: [16]Hole = [_]Hole{Hole{}} ** 16;
+var hole_idx: usize = 0;
+
+const DIG_FRAMES = 16;
+const FILL_FRAMES = 32;
+
+const decGold = level.decGold;
+const removeGold = grd.removeGold;
 
 pub const Runner = struct {
     allocator: Allocator,
     pos: Pos = .{},
     state: u8 = State.OK_TO_MOVE,
     action: i16 = Action.UNKNOWN,
+    animation: i16 = Action.UNKNOWN,
     lastLeftRight: i16 = Action.UNKNOWN,
 
     pub fn init(allocator: Allocator) !*Runner {
@@ -47,6 +60,9 @@ pub const Runner = struct {
         self.state = State.OK_TO_MOVE;
         self.action = Action.UNKNOWN;
         self.lastLeftRight = Action.UNKNOWN;
+        for (0..holes.len) |idx| {
+            holes[idx].action = Action.STOP;
+        }
     }
 
     pub fn instance() *Runner {
@@ -58,11 +74,18 @@ pub const Runner = struct {
 // moveRunner
 // ---------------------------------------------------------------------------
 pub fn moveRunner(keyAction: i16) void {
+    if (isDigging()) {
+        return;
+    }
     const runner = Runner.instance();
-    const x: usize = @intCast(runner.pos.x);
+    const x: u16 = runner.pos.x;
     const xOffset: i16 = runner.pos.xOffset;
-    const y: usize = @intCast(runner.pos.y);
+    const y: u16 = runner.pos.y;
     const yOffset: i16 = runner.pos.yOffset;
+
+    if (runner.action == Action.DEAD) {
+        return;
+    }
 
     // std.debug.print("{}\n", .{keyAction});
 
@@ -108,7 +131,7 @@ pub fn moveRunner(keyAction: i16) void {
     var stayCurrPos: bool = true;
     switch (keyAction) {
         Action.UP => {
-            nextToken = map[x][y - 1].act;
+            nextToken = if (y > 0) map[x][y - 1].act else Tile.BLOCK;
             stayCurrPos = (y <= 0 or nextToken == Tile.BLOCK or nextToken == Tile.SOLID or nextToken == Tile.TRAP);
             if (y > 0 and map[x][y].base != Tile.LADDR and yOffset < types.H4 and yOffset > 0 and map[x][y + 1].base == Tile.LADDR) {
                 stayCurrPos = true;
@@ -145,6 +168,11 @@ pub fn moveRunner(keyAction: i16) void {
     }
 
     runnerMoveStep(moveStep, stayCurrPos);
+
+    const goldComplete = Level.instance().gold_count == 0;
+    if (goldComplete and runner.pos.y == 0 and runner.pos.yOffset == 0) {
+        std.debug.print("finished level!\n", .{});
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -153,9 +181,9 @@ pub fn moveRunner(keyAction: i16) void {
 pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
     // std.debug.print("{} {}\n", .{action, stayCurrPos});
     const runner = Runner.instance();
-    var x: usize = @intCast(runner.pos.x);
+    var x: u16 = runner.pos.x;
     var xOffset: i16 = runner.pos.xOffset;
-    var y: usize = @intCast(runner.pos.y);
+    var y: u16 = runner.pos.y;
     var yOffset: i16 = runner.pos.yOffset;
 
     const map = &Level.instance().tiles;
@@ -358,11 +386,9 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
             ((!(yOffset != 0) and xOffset >= 0 and xOffset < W4)) or
             (y < maxTileY and map[x][y + 1].base == Tile.LADDR and yOffset < H4)))
     {
-        // removeGold(x, y);
+        removeGold(x, y);
         // soundPlay("getGold");
-        // decGold();
-        map[x][y].base = Tile.EMPTY;
-        map[x][y].c = ' ';
+        decGold();
         // if (playMode == PLAY_CLASSIC or playMode == PLAY_AUTO or playMode == PLAY_DEMO) {
         //     drawScore(SCORE_GET_GOLD);
         // } else {
@@ -407,44 +433,105 @@ fn ok2Dig(nextMove: i16) bool {
     return rc;
 }
 
+fn digHoleComplete(self: *Anim) void {
+    if (self.data) |data| {
+        const h: *Hole = @ptrCast(@alignCast(data));
+        var map = &Level.instance().tiles;
+        map[h.x][h.y].c = ' ';
+        map[h.x][h.y].act = Tile.EMPTY;
+        fillHole(h);
+    }
+}
+
 fn digHole(action: i16) void {
     std.debug.print("dig {}!\n", .{action});
     const runner = Runner.instance();
-    var x: usize = @intCast(runner.pos.x);
-    var y: usize = @intCast(runner.pos.y);
+    var x: u16 = runner.pos.x;
+    var y: u16 = runner.pos.y;
 
     var map = &Level.instance().tiles;
-	// var holeShape;
-	
-	if(action == Action.DIG_LEFT) {
-		x = runner.pos.x-1;
-		y = runner.pos.y;
-		
-		// runner.shape = "digLeft";
-		// holeShape = "digHoleLeft";
+    // var holeShape;
 
-	} else { //DIG RIGHT
-		
-		x = runner.pos.x+1;
-		y = runner.pos.y;
-		
-		// runner.shape = "digRight";
-		// holeShape = "digHoleRight";
-	}
-	
-	// soundPlay(soundDig);
-	// map[x][y+1].bitmap.set({alpha:0}); //hide block (replace with digging image)
-	map[x][y+1].c = '?';
+    if (action == Action.DIG_LEFT) {
+        x = runner.pos.x - 1;
+        y = runner.pos.y;
 
-	// runner.sprite.gotoAndPlay(runner.shape);
-		
-	// holeObj.sprite.gotoAndPlay(holeShape);
-	// holeObj.action = ACT_DIGGING;
-	// holeObj.pos = { x: x, y: y };
-	// holeObj.sprite.setTransform(x * tileWScale, y * tileHScale,tileScale, tileScale);
-		
-	// the callback is called each time a sequence completes:
-	// holeObj.sprite.on("animationend", digComplete);
+        // runner.shape = "digLeft";
+        // holeShape = "digHoleLeft";
 
-	// mainStage.addChild(holeObj.sprite); 
+    } else { //DIG RIGHT
+
+        x = runner.pos.x + 1;
+        y = runner.pos.y;
+
+        // runner.shape = "digRight";
+        // holeShape = "digHoleRight";
+    }
+
+    // soundPlay(soundDig);
+    // map[x][y+1].bitmap.set({alpha:0}); //hide block (replace with digging image)
+    var hole = &holes[hole_idx];
+    hole_idx = @mod(hole_idx + 1, 16);
+
+    var anims = anim.Animations.instance();
+    const digAnim = anims.addAnimation(DIG_FRAMES, digHoleComplete);
+    hole.x = x;
+    hole.y = y + 1;
+    hole.action = Action.DIGGING;
+    if (digAnim) |an| {
+        an.setData(hole);
+        map[x][y + 1].c = '?';
+    }
+}
+
+fn fillHoleComplete(self: *Anim) void {
+    if (self.data) |data| {
+        const h: *Hole = @ptrCast(@alignCast(data));
+        var map = &Level.instance().tiles;
+        const trapped = map[h.x][h.y].act;
+        map[h.x][h.y].c = map[h.x][h.y].b;
+        map[h.x][h.y].act = map[h.x][h.y].base;
+
+        if (trapped == Tile.GUARD) {
+            grd.guardReborn(h.x, h.y);
+            const guard = grd.getGuardAt(h.x, h.y);
+            std.debug.print("trapped {any}\n", .{guard});
+        }
+        if (trapped == Tile.RUNNER) {
+            const runner = Runner.instance();
+            std.debug.print("trapped {any}\n", .{runner});
+        }
+    }
+}
+
+fn fillHole(hole: *Hole) void {
+    var anims = anim.Animations.instance();
+    const holeObj = anims.addAnimation(FILL_FRAMES, fillHoleComplete);
+    if (holeObj) |ho| {
+        hole.action = Action.FILLING;
+        ho.setData(hole);
+        var map = &Level.instance().tiles;
+        map[hole.x][hole.y].c = '.';
+    }
+}
+
+fn isDigging() bool {
+    for (holes) |h| {
+        if (h.action == Action.DIGGING) return true;
+    }
+    return false;
+}
+
+pub fn getHoleAt(x: u16, y: u16) ?*Hole {
+    for (0..holes.len) |idx| {
+        const h = &holes[idx];
+        if (h.action == Action.STOP) continue;
+        if (h.x == x and h.y == y) return h;
+    }
+    return null;
+}
+
+pub fn setRunnerDead() void {
+    // const runner = Runner.instance();
+    // runner.action = Action.DEAD;
 }

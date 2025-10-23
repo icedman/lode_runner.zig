@@ -15,6 +15,7 @@ pub const MapTile = struct {
     base: i16,
     act: i16,
     c: u8,
+    b: u8,
 };
 
 var level_instance: *Level = undefined;
@@ -26,6 +27,7 @@ pub const Level = struct {
     tiles: [LEVEL_COLUMNS][LEVEL_ROWS]MapTile = undefined,
     width: usize = 0,
     height: usize = 0,
+    gold_count: usize = 0,
 
     pub fn init(allocator: Allocator, source: []const u8, level: usize) !*Level {
         const data = @embedFile("./levels/original.json");
@@ -38,6 +40,7 @@ pub const Level = struct {
             .allocator = allocator,
             .source = source,
             .level = level,
+            .gold_count = 0,
             .width = LEVEL_COLUMNS,
             .height = LEVEL_ROWS,
         };
@@ -65,7 +68,10 @@ pub const Level = struct {
                                         '-' => Tile.BAR,
                                         'X' => Tile.TRAP,
                                         'S' => Tile.HLADR,
-                                        '$' => Tile.GOLD,
+                                        '$' => blk: {
+                                            level_map.gold_count += 1;
+                                            break :blk Tile.GOLD;
+                                        },
                                         '0' => blk: {
                                             // GUARD_T,
                                             var g = &enemies.guards[enemies.count];
@@ -88,6 +94,7 @@ pub const Level = struct {
                                     };
 
                                     level_map.tiles[col_idx][row_idx].c = c;
+                                    level_map.tiles[col_idx][row_idx].b = c;
                                     level_map.tiles[col_idx][row_idx].base = cc;
                                     level_map.tiles[col_idx][row_idx].act = cc;
                                     // std.debug.print("{c}{} ", .{c, cc});
@@ -113,3 +120,24 @@ pub const Level = struct {
         return level_instance;
     }
 };
+
+fn showHiddenLaddr() void {
+    const level = Level.instance();
+    var map = &level.tiles;
+    for (0..level.height) |y| {
+        for (0..level.width) |x| {
+            if (map[x][y].base == Tile.HLADR) {
+                map[x][y].base = Tile.LADDR;
+                map[x][y].c = 'H';
+            }
+        }
+    }
+}
+
+pub fn decGold() void {
+    level_instance.gold_count -= 1;
+    if (level_instance.gold_count <= 0) {
+        showHiddenLaddr();
+    }
+    std.debug.print("{}\n", .{level_instance.gold_count});
+}

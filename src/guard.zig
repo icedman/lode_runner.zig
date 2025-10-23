@@ -2,14 +2,20 @@ const std = @import("std");
 const types = @import("types.zig");
 const level = @import("level.zig");
 const runr = @import("runner.zig");
+const anim = @import("anim.zig");
+const Anim = anim.Anim;
+
 const Allocator = std.mem.Allocator;
 
 const Pos = types.Pos;
 const Action = types.Action;
 const State = types.State;
 const Tile = types.Tile;
+const Hole = types.Hole;
 const Level = level.Level;
 const Runner = runr.Runner;
+const getHoleAt = runr.getHoleAt;
+const randInt = types.randInt;
 
 const maxTileX = types.maxTileX;
 const maxTileY = types.maxTileY;
@@ -21,6 +27,11 @@ const H2 = types.H2;
 const W2 = types.W2;
 const H4 = types.H4;
 const W4 = types.W4;
+
+const REBORN_FRAMES = 16;
+
+const setRunnerDead = runr.setRunnerDead;
+const decGold = level.decGold;
 
 const movePolicy: [12][3]u8 = .{
     .{ 0, 0, 0 }, //* move_map is used to find *//
@@ -40,15 +51,19 @@ const movePolicy: [12][3]u8 = .{
 var moveOffset: usize = 0;
 var moveId: usize = 0; //current guard id
 
+const CLIMB_OUT_FRAMES = 8;
+const CLIMB_WAIT_FRAMES = 8;
+
 pub const Guard = struct {
     pos: Pos = .{},
     holePos: Pos = .{},
     action: i16 = Action.UNKNOWN,
-    hasGold: bool = false,
+    animation: i16 = Action.UNKNOWN,
+    hasGold: i16 = 0,
     lastLeftRight: i16 = Action.UNKNOWN,
     pub fn reset(self: *Guard, pos: Pos) void {
         self.pos = pos;
-        self.hasGold = false;
+        self.hasGold = 0;
         self.action = Action.UNKNOWN;
         self.lastLeftRight = Action.UNKNOWN;
     }
@@ -127,12 +142,12 @@ pub fn guardMoveStep(id: usize, act: i16) void {
     var map = &Level.instance().tiles;
 
     if (curGuard.action == Action.CLIMB_OUT and action == Action.STOP) {
-        curGuard.action = Action.STOP; //for level 16, 30, guard will stock in hole
+        curGuard.action = Action.STOP; //for level 16, 30, guard will stuck in hole
     }
 
     if (action == Action.UP or action == Action.DOWN or action == Action.FALL) {
         if (action == Action.UP) {
-            nextToken = map[x][y - 1].act;
+            nextToken = if (y > 0) map[x][y - 1].act else Tile.BLOCK;
             stayCurrPos = (y <= 0 or
                 (nextToken) == Tile.BLOCK or
                 nextToken == Tile.SOLID or nextToken == Tile.TRAP or
@@ -141,7 +156,7 @@ pub fn guardMoveStep(id: usize, act: i16) void {
             if (yOffset <= 0 and stayCurrPos)
                 action = Action.STOP;
         } else { //Action.DOWN or Action.FALL
-            nextToken = map[x][y + 1].act;
+            nextToken = if (y < maxTileY) map[x][y + 1].act else Tile.BLOCK;
             stayCurrPos = (y >= maxTileY or
                 (nextToken) == Tile.BLOCK or
                 nextToken == Tile.SOLID or nextToken == Tile.GUARD);
@@ -174,7 +189,7 @@ pub fn guardMoveStep(id: usize, act: i16) void {
             // */
             // change check TRAP from base,
             // for support level 41==> runner in trap will cause guard move
-            nextToken = map[x - 1][y].act;
+            nextToken = if (x > 0) map[x - 1][y].act else Tile.BLOCK;
             stayCurrPos = (x <= 0 or
                 (nextToken) == Tile.BLOCK or
                 nextToken == Tile.SOLID or nextToken == Tile.GUARD or
@@ -191,7 +206,7 @@ pub fn guardMoveStep(id: usize, act: i16) void {
             // */
             // change check TRAP from base,
             // for support level 41==> runner in trap will cause guard move
-            nextToken = map[x + 1][y].act;
+            nextToken = if (x < maxTileX) map[x + 1][y].act else Tile.BLOCK;
             stayCurrPos = (x >= maxTileX or
                 (nextToken) == Tile.BLOCK or
                 nextToken == Tile.SOLID or nextToken == Tile.GUARD or
@@ -226,13 +241,13 @@ pub fn guardMoveStep(id: usize, act: i16) void {
             y -= 1;
             yOffset = tileH + yOffset;
             if (map[x][y].act == Tile.RUNNER) {
-                // setRunnerDead(); //collision
+                setRunnerDead(); //collision
             }
             //map[x][y].act = Tile.GUARD;
         }
 
         if (yOffset <= 0 and yOffset > -yMove) {
-            // dropGold(id); //decrease count
+            dropGold(id); //decrease count
         }
         // newShape = "runUpDn";
     }
@@ -268,27 +283,35 @@ pub fn guardMoveStep(id: usize, act: i16) void {
             y += 1;
             yOffset = yOffset - tileH;
             if (map[x][y].act == Tile.RUNNER) {
-                // setRunnerDead(); //collision
+                setRunnerDead(); //collision
             }
             //map[x][y].act = GUARD;
         }
         if (action == Action.DOWN and yOffset >= 0 and yOffset < yMove) { //try drop gold
-            // dropGold(id); //decrease count
+            dropGold(id); //decrease count
         }
 
         if (action == Action.IN_HOLE) { //check in hole or still falling
             if (yOffset < 0) {
                 action = Action.FALL; //still falling
             } else { //fall into hole (yOffset MUST = 0)
-                if (curGuard.hasGold) {
+                if (curGuard.hasGold > 0) {
                     if (map[x][y - 1].base == Tile.EMPTY) {
                         //drop gold above
-                        // addGold(x, y - 1);
+                        addGold(x, y - 1);
                     } else {
-                        // decGold(); //gold disappear
+                        decGold(); //gold disappear
                     }
                 }
-                curGuard.hasGold = false;
+                curGuard.hasGold = 0;
+
+                if (getHoleAt(x, y)) |hole| {
+                    var anims = anim.Animations.instance();
+                    const waitAnim = anims.addAnimation(CLIMB_WAIT_FRAMES, climbWaitComplete);
+                    if (waitAnim) |an| {
+                        an.setData(hole);
+                    }
+                }
                 // curGuard.sprite.on("animationend", function() { climbOut(id); });
                 // soundPlay("trap");
                 // if (curShape == "fallRight") {
@@ -346,12 +369,12 @@ pub fn guardMoveStep(id: usize, act: i16) void {
             x -= 1;
             xOffset = tileW + xOffset;
             if (map[x][y].act == Tile.RUNNER) {
-                // setRunnerDead(); //collision
+                setRunnerDead(); //collision
             }
             //map[x][y].act = GUARD;
         }
         if (xOffset <= 0 and xOffset > -xMove) {
-            // dropGold(id); //try to drop gold
+            dropGold(id); //try to drop gold
         }
         if (curToken == Tile.BAR) {
             // newShape = "barLeft";
@@ -380,12 +403,12 @@ pub fn guardMoveStep(id: usize, act: i16) void {
             x += 1;
             xOffset = xOffset - tileW;
             if (map[x][y].act == Tile.RUNNER) {
-                // setRunnerDead(); //collision
+                setRunnerDead(); //collision
             }
             //map[x][y].act = GUARD;
         }
         if (xOffset >= 0 and xOffset < xMove) {
-            // dropGold(id);
+            dropGold(id);
         }
         if (curToken == Tile.BAR) {
             // newShape = "barRight";
@@ -430,20 +453,20 @@ pub fn guardMoveStep(id: usize, act: i16) void {
     map[x][y].act = Tile.GUARD;
 
     // Check to get gold and carry
-    if (map[x][y].base == Tile.GOLD and curGuard.hasGold == false and
+    if (map[x][y].base == Tile.GOLD and curGuard.hasGold == 0 and
         ((xOffset == 0 and yOffset >= 0 and yOffset < H4) or
             (yOffset == 0 and xOffset >= 0 and xOffset < W4) or
             (y < maxTileY and map[x][y + 1].base == Tile.LADDR and yOffset < H4) // gold above laddr
         ))
     {
-        // curGuard.hasGold = ((Math.random()*26)+14)|0; //14 - 39
+        curGuard.hasGold = @as(i16, @intCast(randInt(0, 26) + 14)); //14 - 39
         // if (playMode == PLAY_AUTO or playMode == PLAY_DEMO) {
         //                   getDemoGold(curGuard);
         //               }
         // if(recordMode) {
         // processRecordGold(curGuard);
         // }
-        // removeGold(x, y);
+        removeGold(x, y);
         //debug ("get, (x,y) = " + x + "," + y + ", offset = " + xOffset);
     }
 
@@ -467,7 +490,7 @@ pub fn bestMove(id: usize) i16 {
     const map = &Level.instance().tiles;
     curToken = map[x][y].base;
 
-    if (guarder.action == Action.CLIMB_OUT) { //clib from hole
+    if (guarder.action == Action.CLIMB_OUT) { //climb from hole
         if (guarder.pos.y == guarder.holePos.y) {
             return (Action.UP);
         } else {
@@ -595,7 +618,7 @@ pub fn scanFloor(id: usize) i16 {
         if (curToken == Tile.BLOCK or curToken == Tile.SOLID) {
             break;
         }
-        nextBelow = map[x - 1][y + 1].base;
+        nextBelow = if (x > 0 and y < maxTileY) map[x - 1][y + 1].base else Tile.BLOCK;
         if (curToken == Tile.LADDR or curToken == Tile.BAR or y >= maxTileY or
             y < maxTileY and ((nextBelow) == Tile.BLOCK or
                 nextBelow == Tile.SOLID or nextBelow == Tile.LADDR))
@@ -614,7 +637,7 @@ pub fn scanFloor(id: usize) i16 {
         if (curToken == Tile.BLOCK or curToken == Tile.SOLID) {
             break;
         }
-        nextBelow = map[x + 1][y + 1].base;
+        nextBelow = if (x < maxTileX and y < maxTileY) map[x + 1][y + 1].base else Tile.BLOCK;
         if (curToken == Tile.LADDR or curToken == Tile.BAR or y >= maxTileY or
             y < maxTileY and ((nextBelow) == Tile.BLOCK or
                 nextBelow == Tile.SOLID or nextBelow == Tile.LADDR))
@@ -631,7 +654,7 @@ pub fn scanFloor(id: usize) i16 {
     //******* Do middle scan first for best rating and direction *******/
 
     x = startX;
-    nextBelow = map[x][y + 1].base;
+    nextBelow = if (y < maxTileY) map[x][y + 1].base else Tile.BLOCK;
     if (y < maxTileY and
         (nextBelow) != Tile.BLOCK and nextBelow != Tile.SOLID)
     {
@@ -654,7 +677,7 @@ pub fn scanFloor(id: usize) i16 {
                 x = rightEnd;
             } else break;
         }
-        nextBelow = map[x][y + 1].base;
+        nextBelow = if (y < maxTileY) map[x][y + 1].base else Tile.BLOCK;
         if (y < maxTileY and
             (nextBelow) != Tile.BLOCK and nextBelow != Tile.SOLID)
         {
@@ -689,7 +712,7 @@ pub fn scanUp(x: u16, curPath: i16) i16 {
     while (y > 0 and map[x][y].base == Tile.LADDR) { // while can go up
         y -= 1;
         if (x > 0) { // if not at left edge check left side
-            nextBelow = map[x - 1][y + 1].base;
+            nextBelow = if (x > 0 and y < maxTileY) map[x - 1][y + 1].base else Tile.BLOCK;
             if (nextBelow == Tile.BLOCK or
                 nextBelow == Tile.SOLID or nextBelow == Tile.LADDR or
                 map[x - 1][y].base == Tile.BAR) // can move left
@@ -700,7 +723,7 @@ pub fn scanUp(x: u16, curPath: i16) i16 {
         }
 
         if (x < maxTileX) { // if not at right edge check right side
-            nextBelow = map[x + 1][y + 1].base;
+            nextBelow = if (x < maxTileX and y < maxTileY) map[x + 1][y + 1].base else Tile.BLOCK;
             if (nextBelow == Tile.BLOCK or
                 nextBelow == Tile.SOLID or nextBelow == Tile.LADDR or
                 map[x + 1][y].base == Tile.BAR) // can move right
@@ -740,7 +763,7 @@ pub fn scanDown(x: u16, curPath: i16) i16 {
 
     const map = &Level.instance().tiles;
 
-    nextBelow = map[x][y + 1].base;
+    nextBelow = if (y < maxTileY) map[x][y + 1].base else Tile.BLOCK;
     while (y < maxTileY and (nextBelow) != Tile.BLOCK and
         nextBelow != Tile.SOLID) // while no floor below ==> can move down
     {
@@ -750,7 +773,7 @@ pub fn scanDown(x: u16, curPath: i16) i16 {
             // champLevel 19: a guard in hole with h-ladder can run left after dig the left hole
             //************************************************************************************
             if (x > 0) { // if not at left edge check left side
-                nextBelow = map[x - 1][y + 1].base;
+                nextBelow = if (x > 0 and y < maxTileY) map[x - 1][y + 1].base else Tile.BLOCK;
                 if ((nextBelow) == Tile.BLOCK or
                     nextBelow == Tile.LADDR or nextBelow == Tile.SOLID or
                     map[x - 1][y].base == Tile.BAR) // can move left
@@ -762,7 +785,7 @@ pub fn scanDown(x: u16, curPath: i16) i16 {
 
             if (x < maxTileX) // if not at right edge check right side
             {
-                nextBelow = map[x + 1][y + 1].base;
+                nextBelow = if (x < maxTileX and y < maxTileY) map[x + 1][y + 1].base else Tile.BLOCK;
                 if ((nextBelow) == Tile.BLOCK or
                     nextBelow == Tile.LADDR or nextBelow == Tile.SOLID or
                     map[x + 1][y].base == Tile.BAR) // can move right
@@ -790,4 +813,123 @@ pub fn scanDown(x: u16, curPath: i16) i16 {
         bestPath = curPath;
     }
     return 0;
+}
+
+fn climbWaitComplete(self: *Anim) void {
+    if (self.data) |data| {
+        const h: *Hole = @ptrCast(@alignCast(data));
+        if (getGuardAt(h.x, h.y)) |g| {
+            g.action = Action.CLIMB_OUT;
+            g.holePos = g.pos;
+        }
+    }
+    var anims = anim.Animations.instance();
+    const climbOutAnim = anims.addAnimation(CLIMB_OUT_FRAMES, climbOutComplete);
+    if (climbOutAnim) |an| {
+        an.on_animate = climbOutAnimate;
+    }
+}
+
+fn climbOutAnimate(self: *Anim) void {
+    if (self.data) |data| {
+        const h: *Hole = @ptrCast(@alignCast(data));
+        if (getGuardAt(h.x, h.y)) |g| {
+            g.pos.xOffset = 0;
+        }
+    }
+}
+
+fn climbOutComplete(self: *Anim) void {
+    std.debug.print("done climbing\n", .{});
+    _ = self;
+}
+
+pub fn getGuardAt(x: u16, y: u16) ?*Guard {
+    var enemies = Enemies.instance();
+    for (0..enemies.count) |idx| {
+        const g = &enemies.guards[idx];
+        if (g.pos.x == x and g.pos.y == y) return g;
+    }
+    return null;
+}
+
+fn dropGold(id: usize) void {
+    var enemies = Enemies.instance();
+    const curGuard = &enemies.guards[id];
+    var nextToken: i16 = 0;
+
+    const map = &Level.instance().tiles;
+
+    if (curGuard.hasGold > 1) {
+        curGuard.hasGold -= 1; // count > 1,  don't drop it only decrease count
+        return;
+    }
+
+    if (curGuard.hasGold == 1) {
+        const x = curGuard.pos.x;
+        const y = curGuard.pos.y;
+        nextToken = if (y < maxTileY) map[x][y + 1].base else Tile.BLOCK;
+        if (map[x][y].base == Tile.EMPTY and (y >= maxTileY or
+            ((nextToken) == Tile.BLOCK or
+                nextToken == Tile.SOLID or nextToken == Tile.LADDR)))
+        {
+            addGold(x, y);
+            curGuard.hasGold = -1; //for record play action always use value = -1
+            //curGuard.hasGold =  -(((Math.random()*10)+1)|0); //-1 ~ -10; //waiting time for get gold
+        }
+        return;
+    }
+    if (curGuard.hasGold < 0) {
+        curGuard.hasGold += 1; //wait, don't get gold till count = 0
+        //loadingTxt.text = "(" + id + ") = " + curGuard.hasGold;
+    }
+}
+
+pub fn addGold(x: u16, y: u16) void {
+    var map = &Level.instance().tiles;
+    map[x][y].base = Tile.GOLD;
+    map[x][y].c = '$';
+    std.debug.print("g {} {}\n", .{ x, y });
+}
+
+pub fn removeGold(x: u16, y: u16) void {
+    var map = &Level.instance().tiles;
+    map[x][y].base = Tile.EMPTY;
+    map[x][y].c = ' ';
+}
+
+fn bornRndX_get() u16 {
+    return @as(u16, @intCast(randInt(0, maxTileX)));
+}
+
+pub fn guardReborn(x: u16, y: u16) void {
+    const map = &Level.instance().tiles;
+    const g = getGuardAt(x, y);
+    if (g) |curGuard| {
+        var bornY: u16 = 1; //start on line 2
+        var bornX: u16 = bornRndX_get();
+        const rndStart = bornX;
+
+        while (map[bornX][bornY].act != Tile.EMPTY) { //BUG FIXED for level 115 (can not reborn at bornX=27)
+            bornX = bornRndX_get();
+            if (bornX == rndStart) {
+                bornY += 1;
+            }
+        }
+
+        curGuard.pos = .{ .x = bornX, .y = bornY, .xOffset = 0, .yOffset = 0 };
+        curGuard.action = Action.REBORN;
+        var anims = anim.Animations.instance();
+        const rebornAnim = anims.addAnimation(REBORN_FRAMES, rebornComplete);
+        if (rebornAnim) |an| {
+            an.setData(curGuard);
+        }
+    }
+}
+
+fn rebornComplete(self: *Anim) void {
+    if (self.data) |data| {
+        const g: *Guard = @ptrCast(@alignCast(data));
+        g.action = Action.UNKNOWN;
+    }
 }

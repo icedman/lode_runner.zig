@@ -12,3 +12,10 @@ pub const Animations = anim.Animations;
 pub const Action = types.Action;
 pub const Tile = types.Tile;
 pub const State = types.Tile;
+pub const getHoleAt = runner.getHoleAt;
+pub const getGuardAt = guard.getGuardAt;
+
+pub const randSeed = types.randSeed;
+pub const randU64 = types.randSeed;
+pub const randFloat = types.randFloat;
+pub const randInt = types.randInt;
