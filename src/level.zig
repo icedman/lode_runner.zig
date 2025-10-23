@@ -1,9 +1,11 @@
 const std = @import("std");
 const runner = @import("runner.zig");
+const guard = @import("guard.zig");
 const types = @import("types.zig");
 const Allocator = std.mem.Allocator;
 
 const Runner = runner.Runner;
+const Enemies = guard.Enemies;
 const Tile = types.Tile;
 
 pub const LEVEL_COLUMNS = types.NO_OF_TILES_X;
@@ -40,6 +42,9 @@ pub const Level = struct {
             .height = LEVEL_ROWS,
         };
 
+        var enemies = Enemies.instance();
+        enemies.count = 0;
+
         if (root == .object) {
             var it = root.object.iterator();
             while (it.next()) |kv| {
@@ -52,7 +57,6 @@ pub const Level = struct {
                             if (row == .string) {
                                 const row_str = row.string;
                                 for (row_str, 0..) |c, col_idx| {
-                                    level_map.tiles[col_idx][row_idx].act = Tile.EMPTY;
                                     const cc: u8 = switch (c) {
                                         ' ' => Tile.EMPTY,
                                         '#' => Tile.BLOCK,
@@ -64,16 +68,20 @@ pub const Level = struct {
                                         '$' => Tile.GOLD,
                                         '0' => blk: {
                                             // GUARD_T,
-                                            level_map.tiles[col_idx][row_idx].act = Tile.GUARD;
+                                            var g = &enemies.guards[enemies.count];
+                                            g.reset(.{
+                                                .x = @intCast(col_idx),
+                                                .y = @intCast(row_idx),
+                                            });
+                                            enemies.count += 1;
                                             break :blk Tile.EMPTY;
                                         },
                                         '&' => blk: {
                                             // RUNNER_T
-                                            Runner.instance().pos = .{
+                                            Runner.instance().reset(.{
                                                 .x = @intCast(col_idx),
                                                 .y = @intCast(row_idx),
-                                            };
-                                            level_map.tiles[col_idx][row_idx].act = Tile.RUNNER;
+                                            });
                                             break :blk Tile.EMPTY;
                                         },
                                         else => Tile.EMPTY, // default/fallback
@@ -81,6 +89,7 @@ pub const Level = struct {
 
                                     level_map.tiles[col_idx][row_idx].c = c;
                                     level_map.tiles[col_idx][row_idx].base = cc;
+                                    level_map.tiles[col_idx][row_idx].act = cc;
                                     // std.debug.print("{c}{} ", .{c, cc});
                                 }
                                 std.debug.print("\n", .{});

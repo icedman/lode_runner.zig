@@ -9,6 +9,7 @@ const Runner = lr.Runner;
 const Level = lr.Level;
 const Action = lr.Action;
 const Tile = lr.Tile;
+const Enemies = lr.Enemies;
 
 const jok = @import("jok");
 const imgui = jok.imgui;
@@ -24,10 +25,12 @@ var rotate: f32 = 0.0;
 var translate: [2]f32 = .{ 0, 0 };
 
 var level: *lr.Level = undefined;
+var enemies: *lr.Enemies = undefined;
 var runner: *lr.Runner = undefined;
 
 pub fn init(ctx: jok.Context) !void {
     const allocator = ctx.allocator();
+    enemies = try Enemies.init(allocator);
     runner = try Runner.init(allocator);
     level = try Level.init(allocator, "", 0);
 
@@ -104,6 +107,7 @@ pub fn update(ctx: jok.Context) !void {
     }
 
     lr.runner.moveRunner(input);
+    lr.guard.moveGuard();
 
     engine.input_state.resetState();
 }
@@ -131,7 +135,8 @@ pub fn draw(ctx: jok.Context) !void {
     cx.setColor(.{ .r = 255, .g = 255, .b = 255 });
     const renderer = &engine.renderer;
 
-    cx.translate(TW, TW, 0);
+    cx.translate(TW * 1.5, TW * 1.5, 0);
+
     // draw map
     for (0..level.height) |y| {
         for (0..level.width) |x| {
@@ -149,6 +154,24 @@ pub fn draw(ctx: jok.Context) !void {
         }
     }
 
+    // guards
+    for (0..enemies.count) |idx| {
+        const g = &enemies.guards[idx];
+        const x = g.pos.x;
+        const y = g.pos.y;
+        const xo = g.pos.xOffset;
+        const yo = g.pos.yOffset;
+        const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
+        const v2 = Vec3.new(@as(f32, @floatFromInt(xo)), @as(f32, @floatFromInt(yo)), 0);
+        const tc: [2:0]u8 = .{ 'G', 0 };
+        try cx.save();
+        cx.translate(v1.x(), v1.y(), 0);
+        cx.translate(v2.x(), v2.y(), 0);
+        cx.scale(4, 4, 1);
+        renderer.drawText(cx, Vec3.new(0, 0, 0), tc[0..2]);
+        cx.restore();
+    }
+
     // draw runner
     {
         const x = runner.pos.x;
@@ -157,7 +180,7 @@ pub fn draw(ctx: jok.Context) !void {
         const yo = runner.pos.yOffset;
         // const t = level.tiles[x][y];
         // std.debug.print("{c}\n", .{t.c});
-        const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * (y - 1))), 0);
+        const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
         const v2 = Vec3.new(@as(f32, @floatFromInt(xo)), @as(f32, @floatFromInt(yo)), 0);
         const tc: [2:0]u8 = .{ 'R', 0 };
         try cx.save();
@@ -202,5 +225,6 @@ pub fn quit(ctx: jok.Context) void {
     batchpool.deinit();
     level.deinit();
     runner.deinit();
+    enemies.deinit();
     game.engine.cleanup();
 }

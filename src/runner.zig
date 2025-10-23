@@ -42,6 +42,13 @@ pub const Runner = struct {
         self.allocator.destroy(self);
     }
 
+    pub fn reset(self: *Runner, pos: Pos) void {
+        self.pos = pos;
+        self.state = State.OK_TO_MOVE;
+        self.action = Action.UNKNOWN;
+        self.lastLeftRight = Action.UNKNOWN;
+    }
+
     pub fn instance() *Runner {
         return runner_instance;
     }
@@ -63,6 +70,8 @@ pub fn moveRunner(keyAction: i16) void {
     var curState: i16 = 0;
     const curToken: i16 = map[x][y].base;
     var nextToken: i16 = 0;
+
+    // std.debug.print("{}\n", .{curToken});
 
     // Ladder or bar (and on bar only when yOffset == 0)
     if (curToken == Tile.LADDR or (curToken == Tile.BAR and yOffset == 0)) {
@@ -97,19 +106,17 @@ pub fn moveRunner(keyAction: i16) void {
     // ----- Check Key Action -----
     var moveStep: i16 = Action.STOP;
     var stayCurrPos: bool = true;
-
     switch (keyAction) {
         Action.UP => {
-            stayCurrPos = (y <= 0) or ((map[x][y - 1].act) == Tile.BLOCK) or
-                (map[x][y - 1].act == Tile.SOLID) or (map[x][y - 1].act == Tile.TRAP);
+            nextToken = map[x][y - 1].act;
+            stayCurrPos = (y <= 0 or nextToken == Tile.BLOCK or nextToken == Tile.SOLID or nextToken == Tile.TRAP);
             if (y > 0 and map[x][y].base != Tile.LADDR and yOffset < types.H4 and yOffset > 0 and map[x][y + 1].base == Tile.LADDR) {
                 stayCurrPos = true;
                 moveStep = Action.UP;
-                std.debug.print("??up\n", .{});
             } else if (!(map[x][y].base != Tile.LADDR and (yOffset <= 0 or map[x][y + 1].base != Tile.LADDR) or
-                         (yOffset <= 0 and stayCurrPos))) {
+                (yOffset <= 0 and stayCurrPos)))
+            {
                 moveStep = Action.UP;
-                std.debug.print("!!up\n", .{});
             }
         },
         Action.DOWN => {
@@ -158,7 +165,7 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
     var centerX: i16 = Action.STOP;
     var centerY: i16 = Action.STOP;
     // const curShape: []const u8 = "";//runner.shape;
-    var newShape: []const u8 = "";//runner.shape;
+    var newShape: []const u8 = ""; //runner.shape;
 
     // interpret action for center movement
     switch (action) {
@@ -169,16 +176,14 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
         Action.UP, Action.DOWN, Action.FALL => {
             if (xOffset > 0) {
                 centerX = Action.LEFT;
-            }
-            else if (xOffset < 0) {
+            } else if (xOffset < 0) {
                 centerX = Action.RIGHT;
             }
         },
         Action.LEFT, Action.RIGHT => {
             if (yOffset > 0) {
                 centerY = Action.UP;
-            }
-            else if (yOffset < 0) {
+            } else if (yOffset < 0) {
                 centerY = Action.DOWN;
             }
         },
@@ -250,7 +255,7 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
 
             if (action == Action.FALL_BAR) {
                 if (runner.lastLeftRight == Action.LEFT) {
-            newShape = "barLeft";
+                    newShape = "barLeft";
                 } else {
                     newShape = "barRight";
                 }
@@ -282,7 +287,7 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
             // if (map[x][y].act == Tile.GUARD and guardAlive(x, y)) setRunnerDead();
         }
         if (curToken == Tile.BAR) {
-            newShape = "barLeft"; 
+            newShape = "barLeft";
         } else {
             newShape = "runLeft";
         }
@@ -329,8 +334,8 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
         // runner.sprite.y = (y * tileH + yOffset) * tileScale;
         runner.pos = Pos{ .x = @intCast(x), .y = @intCast(y), .xOffset = xOffset, .yOffset = yOffset };
         // if (curShape != newShape) {
-            // runner.sprite.gotoAndPlay(newShape);
-            // runner.shape = newShape;
+        // runner.sprite.gotoAndPlay(newShape);
+        // runner.shape = newShape;
         // }
         if (action != runner.action) {
             // if (runner.action == Action.FALL) {
@@ -349,13 +354,15 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
 
     // Check runner to get gold (MAX MOVE MUST < H4 & W4)
     if (map[x][y].base == Tile.GOLD and
-        ((! (xOffset != 0) and yOffset >= 0 and yOffset < H4) or
-         ((! (yOffset != 0) and xOffset >= 0 and xOffset < W4)) or
-         (y < maxTileY and map[x][y + 1].base == Tile.LADDR and yOffset < H4)
-        )) {
+        ((!(xOffset != 0) and yOffset >= 0 and yOffset < H4) or
+            ((!(yOffset != 0) and xOffset >= 0 and xOffset < W4)) or
+            (y < maxTileY and map[x][y + 1].base == Tile.LADDR and yOffset < H4)))
+    {
         // removeGold(x, y);
         // soundPlay("getGold");
         // decGold();
+        map[x][y].base = Tile.EMPTY;
+        map[x][y].c = ' ';
         // if (playMode == PLAY_CLASSIC or playMode == PLAY_AUTO or playMode == PLAY_DEMO) {
         //     drawScore(SCORE_GET_GOLD);
         // } else {
