@@ -15,6 +15,16 @@ pub fn build(b: *std.Build) void {
     const mod = b.addModule("lode_runner", .{
         .root_source_file = b.path("src/lode_runner.zig"),
         .target = target,
+        .imports = &.{
+            .{
+                .name = "za",
+                .module = dep_zalgebra.module("zalgebra"),
+            },
+            .{
+                .name = "game",
+                .module = dep_game.module("game_zig"),
+            },
+        },
     });
     const exe = jok.createDesktopApp(
         b,

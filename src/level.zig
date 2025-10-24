@@ -30,11 +30,6 @@ pub const Level = struct {
     gold_count: usize = 0,
 
     pub fn init(allocator: Allocator, source: []const u8, level: usize) !*Level {
-        const data = @embedFile("./levels/original.json");
-        const parsed = try std.json.parseFromSlice(std.json.Value, allocator, data, .{ .ignore_unknown_fields = true });
-        defer parsed.deinit();
-        const root = parsed.value;
-
         const level_map = try allocator.create(Level);
         level_map.* = Level{
             .allocator = allocator,
@@ -44,6 +39,18 @@ pub const Level = struct {
             .width = LEVEL_COLUMNS,
             .height = LEVEL_ROWS,
         };
+
+        level_instance = level_map;
+        return level_map.load();
+    }
+
+    pub fn load(self: *Level) !*Level {
+        const data = @embedFile("./levels/original.json");
+        const parsed = try std.json.parseFromSlice(std.json.Value, self.allocator, data, .{ .ignore_unknown_fields = true });
+        defer parsed.deinit();
+        const root = parsed.value;
+
+        const level = self.level;
 
         var enemies = Enemies.instance();
         enemies.count = 0;
@@ -69,7 +76,7 @@ pub const Level = struct {
                                         'X' => Tile.TRAP,
                                         'S' => Tile.HLADR,
                                         '$' => blk: {
-                                            level_map.gold_count += 1;
+                                            self.gold_count += 1;
                                             break :blk Tile.GOLD;
                                         },
                                         '0' => blk: {
@@ -93,13 +100,12 @@ pub const Level = struct {
                                         else => Tile.EMPTY, // default/fallback
                                     };
 
-                                    level_map.tiles[col_idx][row_idx].c = c;
-                                    level_map.tiles[col_idx][row_idx].b = c;
-                                    level_map.tiles[col_idx][row_idx].base = cc;
-                                    level_map.tiles[col_idx][row_idx].act = cc;
+                                    self.tiles[col_idx][row_idx].c = c;
+                                    self.tiles[col_idx][row_idx].b = c;
+                                    self.tiles[col_idx][row_idx].base = cc;
+                                    self.tiles[col_idx][row_idx].act = cc;
                                     // std.debug.print("{c}{} ", .{c, cc});
                                 }
-                                std.debug.print("\n", .{});
                             }
                         }
                     }
@@ -108,8 +114,7 @@ pub const Level = struct {
             }
         }
 
-        level_instance = level_map;
-        return level_map;
+        return self;
     }
 
     pub fn deinit(self: *Level) void {
@@ -139,5 +144,4 @@ pub fn decGold() void {
     if (level_instance.gold_count <= 0) {
         showHiddenLaddr();
     }
-    std.debug.print("{}\n", .{level_instance.gold_count});
 }

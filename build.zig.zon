@@ -43,11 +43,7 @@
         },
         .game = .{
             .url = "../game.zig",
-            .hash = "game_zig-0.0.0-ON08SineAAD2la5_cpP9euZjRzKHB0QTYuecqebhlyjT",
-        },
-        .grd = .{
-            .url = "../gene-rally",
-            .hash = "gene_rally_car_zig-0.0.0-4zghW62oBQBsjO9zejJwm0r1IboFxg3YLwkw7imYxYEH",
+            .hash = "game_zig-0.0.0-ON08SubeAACar8PVS2WGd0ALjBXIVQRFng8UHN-Zd8FQ",
         },
         .za = .{
             .url = "../zalgebra",

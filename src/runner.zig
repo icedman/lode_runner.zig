@@ -12,6 +12,7 @@ const Tile = types.Tile;
 const Level = level.Level;
 const Hole = types.Hole;
 const Anim = anim.Anim;
+const Enemies = grd.Enemies;
 
 const maxTileX = types.maxTileX;
 const maxTileY = types.maxTileY;
@@ -28,8 +29,9 @@ var runner_instance: *Runner = undefined;
 var holes: [16]Hole = [_]Hole{Hole{}} ** 16;
 var hole_idx: usize = 0;
 
-const DIG_FRAMES = 16;
+const DIG_FRAMES = 12;
 const FILL_FRAMES = 32;
+const DIE_FRAMES = 16;
 
 const decGold = level.decGold;
 const removeGold = grd.removeGold;
@@ -169,9 +171,11 @@ pub fn moveRunner(keyAction: i16) void {
 
     runnerMoveStep(moveStep, stayCurrPos);
 
-    const goldComplete = Level.instance().gold_count == 0;
+    const lvl = Level.instance();
+    const goldComplete = lvl.gold_count == 0;
     if (goldComplete and runner.pos.y == 0 and runner.pos.yOffset == 0) {
-        std.debug.print("finished level!\n", .{});
+        _ = lvl.load() catch {};
+        // std.debug.print("finished level!\n", .{});
     }
 }
 
@@ -397,7 +401,32 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
     }
 
     // check collision with guard
-    // checkCollision(x, y);
+    checkCollision(x, y);
+}
+
+fn checkCollision(x: u16, y: u16) void {
+    _ = x;
+    _ = y;
+    const runner = Runner.instance();
+    const enemies = Enemies.instance();
+
+    const rx: i16 = @as(i16, @intCast(runner.pos.x * types.tileWidth)) + runner.pos.xOffset;
+    const ry: i16 = @as(i16, @intCast(runner.pos.y * types.tileHeight)) + runner.pos.yOffset;
+    const tw6 = W2 + W4; // replace with sprite widths?
+    const th6 = H2 + H4; // and heights?
+    const twq: i32 = @as(i32, @intCast(tw6));
+    const thq: i32 = @as(i32, @intCast(th6));
+    for(0..enemies.count) |idx| {
+        const g = &enemies.guards[idx];
+        const gx: i16 = @as(i16, @intCast(g.pos.x * types.tileWidth)) + g.pos.xOffset;
+        const gy: i16 = @as(i16, @intCast(g.pos.y * types.tileHeight)) + g.pos.yOffset;
+        const dx: i32 = @as(i32, @intCast(rx - gx));
+        const dy: i32 = @as(i32, @intCast(ry - gy));
+        if (dx * dx < twq and dy * dy < thq) {
+            setRunnerDead();
+            break;
+        }
+    }
 }
 
 //Page 276 misc.c (book)
@@ -531,7 +560,15 @@ pub fn getHoleAt(x: u16, y: u16) ?*Hole {
     return null;
 }
 
+fn dieAnimComplete(self: *Anim) void {
+    _ = self;
+    _ = Level.instance().load() catch {};
+}
+
 pub fn setRunnerDead() void {
-    // const runner = Runner.instance();
-    // runner.action = Action.DEAD;
+    const runner = Runner.instance();
+    runner.action = Action.DEAD;
+    var anims = anim.Animations.instance();
+    const dieAnim = anims.addAnimation(DIE_FRAMES, dieAnimComplete);
+    _ = dieAnim;
 }

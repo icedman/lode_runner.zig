@@ -29,6 +29,9 @@ const H4 = types.H4;
 const W4 = types.W4;
 
 const REBORN_FRAMES = 16;
+const CLIMB_OUT_FRAMES = 8;
+const CLIMB_WAIT_FRAMES = 16;
+
 
 const setRunnerDead = runr.setRunnerDead;
 const decGold = level.decGold;
@@ -50,9 +53,6 @@ const movePolicy: [12][3]u8 = .{
 
 var moveOffset: usize = 0;
 var moveId: usize = 0; //current guard id
-
-const CLIMB_OUT_FRAMES = 8;
-const CLIMB_WAIT_FRAMES = 8;
 
 pub const Guard = struct {
     pos: Pos = .{},
@@ -840,7 +840,6 @@ fn climbOutAnimate(self: *Anim) void {
 }
 
 fn climbOutComplete(self: *Anim) void {
-    std.debug.print("done climbing\n", .{});
     _ = self;
 }
 
@@ -889,7 +888,6 @@ pub fn addGold(x: u16, y: u16) void {
     var map = &Level.instance().tiles;
     map[x][y].base = Tile.GOLD;
     map[x][y].c = '$';
-    std.debug.print("g {} {}\n", .{ x, y });
 }
 
 pub fn removeGold(x: u16, y: u16) void {
