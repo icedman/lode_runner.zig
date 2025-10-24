@@ -120,6 +120,7 @@ pub fn update(ctx: jok.Context) !void {
 
 pub fn draw(ctx: jok.Context) !void {
     const engine = game.engine.instance();
+    // try ctx.renderer().clear(.{.r=255,.g=0,.b=255});
     try ctx.renderer().clear(.none);
 
     try engine.context.save();
@@ -148,18 +149,35 @@ pub fn draw(ctx: jok.Context) !void {
             },
             .image => {
                 try ctx.renderer().drawTexture(
-                    textures[0],
+                    textures[cmd.image.id - 0x1000],
                     .{
                         .x = 0,
                         .y = 0,
-                        .width = @as(f32, @floatFromInt(texturesInfo[0].width)),
-                        .height = @as(f32, @floatFromInt(texturesInfo[0].height)),
+                        .width = @as(f32, @floatFromInt(cmd.image.width)),
+                        .height = @as(f32, @floatFromInt(cmd.image.height)),
                     },
                     .{
                         .x = cmd.points[0].x(),
                         .y = cmd.points[0].y(),
-                        .width = @as(f32, @floatFromInt(texturesInfo[0].width)),
-                        .height = @as(f32, @floatFromInt(texturesInfo[0].height)),
+                        .width = cmd.points[1].x() - cmd.points[0].x(),
+                        .height = cmd.points[1].y() - cmd.points[0].y(),
+                    },
+                );
+            },
+            .imageRect => {
+                try ctx.renderer().drawTexture(
+                    textures[cmd.image.id - 0x1000],
+                    .{
+                        .x = cmd.points[2].x(),
+                        .y = cmd.points[2].y(),
+                        .width = cmd.points[3].x(),
+                        .height = cmd.points[3].y(),
+                    },
+                    .{
+                        .x = cmd.points[0].x(),
+                        .y = cmd.points[0].y(),
+                        .width = cmd.points[1].x() - cmd.points[0].x(),
+                        .height = cmd.points[1].y() - cmd.points[0].y(),
                     },
                 );
             },

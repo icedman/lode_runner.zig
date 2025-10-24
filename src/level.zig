@@ -12,10 +12,10 @@ pub const LEVEL_COLUMNS = types.NO_OF_TILES_X;
 pub const LEVEL_ROWS = types.NO_OF_TILES_Y;
 
 pub const MapTile = struct {
-    base: i16,
-    act: i16,
-    c: u8,
-    b: u8,
+    base: i16 = 0,
+    act: i16 = 0,
+    c: u8 = 0,
+    b: u8 = 0,
 };
 
 var level_instance: *Level = undefined;

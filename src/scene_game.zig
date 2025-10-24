@@ -23,6 +23,7 @@ pub const getGuardAt = grd.getGuardAt;
 pub const randInt = types.randInt;
 
 pub const Image = game.image.Image;
+pub const ImageRect = game.image.ImageRect;
 pub const SceneError = game.scene.SceneError;
 
 var level: *Level = undefined;
@@ -147,6 +148,19 @@ fn winAnimComplete(self: *anim.Anim) void {
     _ = lv.load() catch {};
 }
 
+fn toSpriteIndex(base: i16) usize {
+    return switch (base) {
+        Tile.BLOCK => 0,
+        Tile.SOLID => 1,
+        Tile.LADDR => 2,
+        Tile.BAR => 3,
+        Tile.GOLD => 6,
+        Tile.GUARD => 7,
+        Tile.RUNNER => 8,
+        else => 18,
+    };
+}
+
 fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
     const engine = game.engine.instance();
     const renderer = &engine.renderer;
@@ -158,8 +172,8 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
         ctx.setColor(.{ .r = 255, .g = 255, .b = 255 });
         const TW = types.tileWidth; // : u16 = (renderer.screen.width / 28);
 
+        // ctx.scale(2, 2, 0);
         ctx.translate(TW * 1.5, TW * 1.5, 0);
-        renderer.drawImage(ctx, Vec3.new(0, 0, 0), tileset);
 
         // draw map
         for (0..level.height) |y| {
@@ -168,14 +182,17 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
                 if (t.base == Tile.EMPTY) continue;
                 if (t.base == Tile.HLADR) continue;
                 const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
-                // const v2 = Vec3.new(@as(f32, @floatFromInt(TW * (x + 1))), @as(f32, @floatFromInt(TW * (y + 1))), 0);
-                const tc: [2:0]u8 = .{ t.c, 0 };
                 try ctx.save();
                 ctx.translate(v1.x(), v1.y(), 0);
-                ctx.scale(4, 4, 1);
-                renderer.drawText(ctx, Vec3.new(0, 0, 0), tc[0..2]);
+
+                renderer.drawImageRect(ctx, Vec3.new(0, 0, 0), Vec3.new(TW, TW, 0), ImageRect.fromImage(
+                    tileset,
+                    16,
+                    16,
+                    toSpriteIndex(t.base),
+                ));
+
                 ctx.restore();
-                // renderer.drawRectangle(ctx, v1, v2);
             }
         }
 
@@ -189,12 +206,17 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
             const yo = g.pos.yOffset;
             const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
             const v2 = Vec3.new(@as(f32, @floatFromInt(xo)), @as(f32, @floatFromInt(yo)), 0);
-            const tc: [2:0]u8 = if (g.hasGold > 0) .{ 'V', 0 } else .{ 'G', 0 };
             try ctx.save();
             ctx.translate(v1.x(), v1.y(), 0);
             ctx.translate(v2.x(), v2.y(), 0);
-            ctx.scale(4, 4, 1);
-            renderer.drawText(ctx, Vec3.new(0, 0, 0), tc[0..2]);
+
+            renderer.drawImageRect(ctx, Vec3.new(0, 0, 0), Vec3.new(TW, TW, 0), ImageRect.fromImage(
+                tileset,
+                16,
+                16,
+                toSpriteIndex(Tile.GUARD),
+            ));
+
             ctx.restore();
         }
 
@@ -208,12 +230,18 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
             // std.debug.print("{c}\n", .{t.c});
             const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
             const v2 = Vec3.new(@as(f32, @floatFromInt(xo)), @as(f32, @floatFromInt(yo)), 0);
-            const tc: [2:0]u8 = .{ 'R', 0 };
+            // const tc: [2:0]u8 = .{ 'R', 0 };
             try ctx.save();
             ctx.translate(v1.x(), v1.y(), 0);
             ctx.translate(v2.x(), v2.y(), 0);
-            ctx.scale(4, 4, 1);
-            renderer.drawText(ctx, Vec3.new(0, 0, 0), tc[0..2]);
+            // ctx.scale(4, 4, 1);
+            // renderer.drawText(ctx, Vec3.new(0, 0, 0), tc[0..2]);
+            renderer.drawImageRect(ctx, Vec3.new(0, 0, 0), Vec3.new(TW, TW, 0), ImageRect.fromImage(
+                tileset,
+                16,
+                16,
+                toSpriteIndex(Tile.RUNNER),
+            ));
             ctx.restore();
         }
         ctx.restore();
