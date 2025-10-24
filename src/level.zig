@@ -139,9 +139,30 @@ fn showHiddenLaddr() void {
     }
 }
 
-pub fn decGold() void {
-    level_instance.gold_count -= 1;
-    if (level_instance.gold_count <= 0) {
+pub fn checkGold() void {
+    const level = Level.instance();
+    const map = &level.tiles;
+    var gold_count: usize = 0;
+    for (0..level.height) |y| {
+        for (0..level.width) |x| {
+            if (map[x][y].base == Tile.GOLD) {
+                gold_count += 1;
+            }
+        }
+    }
+
+    const enemies = Enemies.instance();
+    for (0..enemies.count) |idx| {
+        const g = &enemies.guards[idx];
+        if (g.hasGold > 0) {
+            gold_count += 1;
+        }
+    }
+
+    level.gold_count = gold_count;
+    if (level.gold_count <= 0) {
         showHiddenLaddr();
     }
+
+    std.debug.print("{}\n", .{gold_count});
 }

@@ -22,6 +22,9 @@ pub const getGuardAt = grd.getGuardAt;
 
 pub const randInt = types.randInt;
 
+pub const Image = game.image.Image;
+pub const SceneError = game.scene.SceneError;
+
 var level: *Level = undefined;
 var enemies: *Enemies = undefined;
 var runner: *Runner = undefined;
@@ -33,6 +36,8 @@ const Vec3 = za.Vec3;
 const Allocator = std.mem.Allocator;
 const ArrayList = std.ArrayList;
 
+const WIN_WAIT_FRAMES = 12;
+
 const SceneData = struct {
     id: usize = 0,
     path: []const u8 = "",
@@ -40,6 +45,7 @@ const SceneData = struct {
 };
 
 pub const Scene = game.scene.Scene(SceneData);
+var tileset: Image = undefined;
 
 fn initLodeRunner(allocator: Allocator) !void {
     anims = try Animations.init(allocator);
@@ -64,6 +70,11 @@ fn init(self: *Scene) !void {
     if (self.data) |d| {
         data.* = d.*;
     }
+
+    const engine = game.engine.instance();
+    tileset = engine.platform.loadImage("tileset.png") catch {
+        return SceneError.OutOfMemory;
+    };
 
     self.data = data;
 }
@@ -102,28 +113,53 @@ fn update(self: *Scene, delta: f32) !void {
     }
 
     anims.update();
-    
+
     if (runner.action == Action.DEAD) {
         // we're dead.. wait for respawn
         return;
+    }
+
+    {
+        // win?
+        const lv = Level.instance();
+        const gold_complete = lv.gold_count == 0;
+        // if (gold_complete) {
+        //     runner.action = Action.DEAD;
+        //     const ans = anim.Animations.instance();
+        //     _ = ans.addAnimation(WIN_WAIT_FRAMES, winAnimComplete);
+        //     return;
+        // }
+        if (gold_complete and runner.pos.y == 0 and runner.pos.yOffset == 0) {
+            runner.action = Action.DEAD;
+            const ans = anim.Animations.instance();
+            _ = ans.addAnimation(WIN_WAIT_FRAMES, winAnimComplete);
+            return;
+        }
     }
 
     runnr.moveRunner(input);
     grd.moveGuard();
 }
 
+fn winAnimComplete(self: *anim.Anim) void {
+    _ = self;
+    const lv = Level.instance();
+    _ = lv.load() catch {};
+}
+
 fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
     const engine = game.engine.instance();
     const renderer = &engine.renderer;
-    
+
     if (self.data) |data| {
         _ = data;
 
         try ctx.save();
         ctx.setColor(.{ .r = 255, .g = 255, .b = 255 });
-        const TW = types.tileWidth; // : u16 = (renderer.screen.width / 28);    
+        const TW = types.tileWidth; // : u16 = (renderer.screen.width / 28);
 
         ctx.translate(TW * 1.5, TW * 1.5, 0);
+        renderer.drawImage(ctx, Vec3.new(0, 0, 0), tileset);
 
         // draw map
         for (0..level.height) |y| {

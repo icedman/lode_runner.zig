@@ -32,9 +32,8 @@ const REBORN_FRAMES = 16;
 const CLIMB_OUT_FRAMES = 8;
 const CLIMB_WAIT_FRAMES = 16;
 
-
 const setRunnerDead = runr.setRunnerDead;
-const decGold = level.decGold;
+const checkGold = level.checkGold;
 
 const movePolicy: [12][3]u8 = .{
     .{ 0, 0, 0 }, //* move_map is used to find *//
@@ -300,7 +299,7 @@ pub fn guardMoveStep(id: usize, act: i16) void {
                         //drop gold above
                         addGold(x, y - 1);
                     } else {
-                        decGold(); //gold disappear
+                        checkGold(); //gold disappear
                     }
                 }
                 curGuard.hasGold = 0;
@@ -901,6 +900,10 @@ fn bornRndX_get() u16 {
 }
 
 pub fn guardReborn(x: u16, y: u16) void {
+    // for instances where gold isn't correctly dropped
+    // or disappears - check recount
+    checkGold();
+
     const map = &Level.instance().tiles;
     const g = getGuardAt(x, y);
     if (g) |curGuard| {

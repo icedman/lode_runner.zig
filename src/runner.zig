@@ -33,7 +33,7 @@ const DIG_FRAMES = 12;
 const FILL_FRAMES = 32;
 const DIE_FRAMES = 16;
 
-const decGold = level.decGold;
+const checkGold = level.checkGold;
 const removeGold = grd.removeGold;
 
 pub const Runner = struct {
@@ -170,13 +170,6 @@ pub fn moveRunner(keyAction: i16) void {
     }
 
     runnerMoveStep(moveStep, stayCurrPos);
-
-    const lvl = Level.instance();
-    const goldComplete = lvl.gold_count == 0;
-    if (goldComplete and runner.pos.y == 0 and runner.pos.yOffset == 0) {
-        _ = lvl.load() catch {};
-        // std.debug.print("finished level!\n", .{});
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -392,7 +385,7 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
     {
         removeGold(x, y);
         // soundPlay("getGold");
-        decGold();
+        checkGold();
         // if (playMode == PLAY_CLASSIC or playMode == PLAY_AUTO or playMode == PLAY_DEMO) {
         //     drawScore(SCORE_GET_GOLD);
         // } else {
@@ -414,15 +407,15 @@ fn checkCollision(x: u16, y: u16) void {
     const ry: i16 = @as(i16, @intCast(runner.pos.y * types.tileHeight)) + runner.pos.yOffset;
     const tw6 = W2 + W4; // replace with sprite widths?
     const th6 = H2 + H4; // and heights?
-    const twq: i32 = @as(i32, @intCast(tw6));
-    const thq: i32 = @as(i32, @intCast(th6));
-    for(0..enemies.count) |idx| {
+    const twq: i32 = @as(i32, @intCast(tw6 * tw6));
+    const thq: i32 = @as(i32, @intCast(th6 * tw6));
+    for (0..enemies.count) |idx| {
         const g = &enemies.guards[idx];
         const gx: i16 = @as(i16, @intCast(g.pos.x * types.tileWidth)) + g.pos.xOffset;
         const gy: i16 = @as(i16, @intCast(g.pos.y * types.tileHeight)) + g.pos.yOffset;
         const dx: i32 = @as(i32, @intCast(rx - gx));
         const dy: i32 = @as(i32, @intCast(ry - gy));
-        if (dx * dx < twq and dy * dy < thq) {
+        if ((dx * dx) < twq and (dy * dy) < thq) {
             setRunnerDead();
             break;
         }
@@ -523,12 +516,11 @@ fn fillHoleComplete(self: *Anim) void {
 
         if (trapped == Tile.GUARD) {
             grd.guardReborn(h.x, h.y);
-            const guard = grd.getGuardAt(h.x, h.y);
-            std.debug.print("trapped {any}\n", .{guard});
+            // const guard = grd.getGuardAt(h.x, h.y);
         }
         if (trapped == Tile.RUNNER) {
-            const runner = Runner.instance();
-            std.debug.print("trapped {any}\n", .{runner});
+            setRunnerDead();
+            // const runner = Runner.instance();
         }
     }
 }

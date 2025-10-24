@@ -3,7 +3,9 @@ const za = @import("za");
 const game = @import("game");
 const lr = @import("lode_runner");
 const Vec3 = za.Vec3;
-const Context = game.platform.Context;
+const Context = game.context.Context;
+const Image = game.image.Image;
+const Platform = game.platform.Platform;
 
 const Runner = lr.Runner;
 const Level = lr.Level;
@@ -16,14 +18,46 @@ const jok = @import("jok");
 const imgui = jok.imgui;
 const j2d = jok.j2d;
 const Color = jok.Color;
+const physfs = jok.physfs;
 const jok_window_size = jok.config.WindowSize{
     .custom = .{ .width = 1280, .height = 720 },
 };
 
+const Allocator = std.mem.Allocator;
 var batchpool: j2d.BatchPool(64, false) = undefined;
+
+var global_ctx: jok.Context = undefined;
+var textures: [32]jok.Texture = undefined;
+var texturesInfo: [32]jok.Texture.Info = undefined;
+var texture_count: usize = 0;
+
+fn image_loader(platform: *Platform, path: []const u8) !Image {
+    const allocator = platform.allocator;
+    // const allocator = global_ctx.allocator();
+    // _ = platform;
+
+    std.debug.print("loading {s}\n", .{path});
+    const tx = global_ctx.renderer().createTextureFromFile(allocator, "tileset.png", .static, false) catch |err| {
+        std.debug.print("unable to load image {any}\n", .{err});
+        return Image{};
+    };
+    const info = try tx.query();
+    const img = Image{
+        .id = texture_count + 0x1000,
+        .width = info.width,
+        .height = info.height,
+    };
+    textures[texture_count] = tx;
+    texturesInfo[texture_count] = info;
+    texture_count += 1;
+    return img;
+}
 
 pub fn init(ctx: jok.Context) !void {
     const allocator = ctx.allocator();
+
+    global_ctx = ctx;
+    try physfs.mount("assets", "", true);
 
     lr.randSeed(0);
 
@@ -37,11 +71,12 @@ pub fn init(ctx: jok.Context) !void {
     }
 
     var engine = try game.engine.init(allocator);
+    engine.platform.image_loader = image_loader;
     const scene = try lr.createGameScene(allocator, "", 0);
     engine.setScene(@ptrCast(scene));
 
-    try engine.input_state.defineAction("dig_right", game.input.Button.INPUT_KEY_A);
-    try engine.input_state.defineAction("dig_left", game.input.Button.INPUT_KEY_B);
+    try engine.input_state.defineAction("dig_right", game.input.Button.INPUT_KEY_S);
+    try engine.input_state.defineAction("dig_left", game.input.Button.INPUT_KEY_A);
     try engine.input_state.defineAction("up", game.input.Button.INPUT_KEY_UP);
     try engine.input_state.defineAction("down", game.input.Button.INPUT_KEY_DOWN);
     try engine.input_state.defineAction("left", game.input.Button.INPUT_KEY_LEFT);
@@ -109,6 +144,23 @@ pub fn draw(ctx: jok.Context) !void {
                     },
                     .{ .r = cmd.color.r, .g = cmd.color.g, .b = cmd.color.b },
                     .{},
+                );
+            },
+            .image => {
+                try ctx.renderer().drawTexture(
+                    textures[0],
+                    .{
+                        .x = 0,
+                        .y = 0,
+                        .width = @as(f32, @floatFromInt(texturesInfo[0].width)),
+                        .height = @as(f32, @floatFromInt(texturesInfo[0].height)),
+                    },
+                    .{
+                        .x = cmd.points[0].x(),
+                        .y = cmd.points[0].y(),
+                        .width = @as(f32, @floatFromInt(texturesInfo[0].width)),
+                        .height = @as(f32, @floatFromInt(texturesInfo[0].height)),
+                    },
                 );
             },
             else => {
