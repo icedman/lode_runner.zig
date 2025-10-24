@@ -31,13 +31,22 @@ var textures: [32]jok.Texture = undefined;
 var texturesInfo: [32]jok.Texture.Info = undefined;
 var texture_count: usize = 0;
 
+fn makeNullTerminated(allocator: std.mem.Allocator, s: []const u8) ![:0]u8 {
+    var buf = try allocator.alloc(u8, s.len + 1);
+    @memcpy(buf[0..s.len], s);
+    buf[s.len] = 0;
+    return buf[0..s.len :0]; // returns a null-terminated slice
+}
+
 fn image_loader(platform: *Platform, path: []const u8) !Image {
     const allocator = platform.allocator;
     // const allocator = global_ctx.allocator();
     // _ = platform;
 
     std.debug.print("loading {s}\n", .{path});
-    const tx = global_ctx.renderer().createTextureFromFile(allocator, "tileset.png", .static, false) catch |err| {
+    const cstr = try makeNullTerminated(allocator, path);
+    defer allocator.free(cstr);
+    const tx = global_ctx.renderer().createTextureFromFile(allocator, cstr, .static, false) catch |err| {
         std.debug.print("unable to load image {any}\n", .{err});
         return Image{};
     };

@@ -173,7 +173,7 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
         const TW = types.tileWidth; // : u16 = (renderer.screen.width / 28);
 
         // ctx.scale(2, 2, 0);
-        ctx.translate(TW * 1.5, TW * 1.5, 0);
+        // ctx.translate(TW * 1.5, TW * 1.5, 0);
 
         // draw map
         for (0..level.height) |y| {
@@ -181,6 +181,8 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
                 const t = level.tiles[x][y];
                 if (t.base == Tile.EMPTY) continue;
                 if (t.base == Tile.HLADR) continue;
+                if (t.c == ':') continue; // digging
+                if (t.c == '_') continue; // dug
                 const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
                 try ctx.save();
                 ctx.translate(v1.x(), v1.y(), 0);

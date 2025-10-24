@@ -459,38 +459,27 @@ fn digHoleComplete(self: *Anim) void {
     if (self.data) |data| {
         const h: *Hole = @ptrCast(@alignCast(data));
         var map = &Level.instance().tiles;
-        map[h.x][h.y].c = ' ';
+        map[h.x][h.y].c = '_';
         map[h.x][h.y].act = Tile.EMPTY;
         fillHole(h);
     }
 }
 
 fn digHole(action: i16) void {
-    std.debug.print("dig {}!\n", .{action});
     const runner = Runner.instance();
     var x: u16 = runner.pos.x;
     var y: u16 = runner.pos.y;
 
     var map = &Level.instance().tiles;
-    // var holeShape;
 
     if (action == Action.DIG_LEFT) {
         x = runner.pos.x - 1;
         y = runner.pos.y;
-
-        // runner.shape = "digLeft";
-        // holeShape = "digHoleLeft";
-
     } else { //DIG RIGHT
-
         x = runner.pos.x + 1;
         y = runner.pos.y;
-
-        // runner.shape = "digRight";
-        // holeShape = "digHoleRight";
     }
 
-    // soundPlay(soundDig);
     // map[x][y+1].bitmap.set({alpha:0}); //hide block (replace with digging image)
     var hole = &holes[hole_idx];
     hole_idx = @mod(hole_idx + 1, 16);
@@ -502,7 +491,7 @@ fn digHole(action: i16) void {
     hole.action = Action.DIGGING;
     if (digAnim) |an| {
         an.setData(hole);
-        map[x][y + 1].c = '?';
+        map[x][y + 1].c = ':';
     }
 }
 
@@ -532,7 +521,7 @@ fn fillHole(hole: *Hole) void {
         hole.action = Action.FILLING;
         ho.setData(hole);
         var map = &Level.instance().tiles;
-        map[hole.x][hole.y].c = '.';
+        map[hole.x][hole.y].c = '_';
     }
 }
 
