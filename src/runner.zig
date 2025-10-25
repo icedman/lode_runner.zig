@@ -58,6 +58,9 @@ pub const Runner = struct {
     }
 
     pub fn reset(self: *Runner, pos: Pos) void {
+        var anims = anim.Animations.instance();
+        anims.clear();
+
         self.pos = pos;
         self.state = State.OK_TO_MOVE;
         self.action = Action.UNKNOWN;

@@ -53,7 +53,7 @@ pub const Level = struct {
         const level = self.level;
 
         var enemies = Enemies.instance();
-        enemies.count = 0;
+        enemies.reset();
 
         if (root == .object) {
             var it = root.object.iterator();
@@ -67,6 +67,10 @@ pub const Level = struct {
                             if (row == .string) {
                                 const row_str = row.string;
                                 for (row_str, 0..) |c, col_idx| {
+                                    
+                                    // reset
+                                    self.tiles[col_idx][row_idx]= MapTile{};
+
                                     const cc: u8 = switch (c) {
                                         ' ' => Tile.EMPTY,
                                         '#' => Tile.BLOCK,

@@ -91,6 +91,13 @@ pub const Enemies = struct {
     pub fn instance() *Enemies {
         return enemies_instance;
     }
+
+    pub fn reset(self: *Enemies) void {
+        self.count = 0;
+        moveOffset = 0;
+        moveId = 0;
+
+    }
 };
 
 pub fn moveGuard() void {
@@ -473,7 +480,23 @@ pub fn guardMoveStep(id: usize, act: i16) void {
     //checkCollision(runner.pos.x, runner.pos.y);
 }
 
+var bestPath: i16 = 0;
+var bestRating: i16 = 0;
+var curRating: i16 = 0;
+var leftEnd: u16 = 0;
+var rightEnd: u16 = 0;
+var startX: u16 = 0;
+var startY: u16 = 0;
+
 pub fn bestMove(id: usize) i16 {
+    bestPath = 0;
+    bestRating = 0;
+    curRating = 0;
+    leftEnd = 0;
+    rightEnd = 0;
+    startX = 0;
+    startY = 0;
+
     const enemies = Enemies.instance();
     var guarder = &enemies.guards[id];
     var x = guarder.pos.x;
@@ -579,14 +602,6 @@ pub fn bestMove(id: usize) i16 {
 
     return scanFloor(id);
 }
-
-var bestPath: i16 = 0;
-var bestRating: i16 = 0;
-var curRating: i16 = 0;
-var leftEnd: u16 = 0;
-var rightEnd: u16 = 0;
-var startX: u16 = 0;
-var startY: u16 = 0;
 
 pub fn scanFloor(id: usize) i16 {
     var x: u16 = 0;

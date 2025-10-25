@@ -6,9 +6,12 @@ pub const AnimCallback = ?*const fn (*Anim) void;
 const MAX_ANIMS = 16;
 
 pub const Anim = struct {
-    frames: u16 = 0,
-    index: u16 = 0,
-
+    // frames
+    active: bool = false,
+    frame_count: u16 = 0,
+    current_frame: u16 = 0,
+   
+    // interval
     length: u16 = 8,
     ticks: u16 = 0,
     speed: u16 = 1,
@@ -20,29 +23,30 @@ pub const Anim = struct {
 
     data: ?*anyopaque = null,
 
-    pub fn init(frames: u16, cb: AnimCallback) Anim {
+    pub fn init(frame_count: u16, cb: AnimCallback) Anim {
         return Anim{
-            .frames = frames,
+            .active = true,
+            .frame_count = frame_count,
             .on_complete = cb,
         };
     }
 
     pub fn update(self: *Anim) void {
-        if (self.frames == 0) return;
+        if (!self.active) return;
         if (self.ticks >= self.length) {
             self.ticks -= self.length;
-            self.index += 1;
+            self.current_frame += 1;
             if (self.on_animate) |cb| {
                 cb(self);
             }
-            if (self.index >= self.frames) {
+            if (self.current_frame >= self.frame_count) {
                 if (self.on_complete) |cb| {
                     cb(self);
                 }
                 if (self.loop) {
-                    self.index = 0;
+                    self.current_frame = 0;
                 } else {
-                    self.frames = 0;
+                    self.active = false;
                 }
             }
         }
@@ -79,7 +83,7 @@ pub const Animations = struct {
 
     pub fn addAnimation(self: *Animations, frames: u16, cb: AnimCallback) ?*Anim {
         for (0..self.anims.len) |idx| {
-            if (self.anims[idx].frames == 0) {
+            if (!self.anims[idx].active) {
                 self.anims[idx] = Anim.init(frames, cb);
                 return &self.anims[idx];
             }
@@ -90,6 +94,12 @@ pub const Animations = struct {
     pub fn update(self: *Animations) void {
         for (0..self.anims.len) |idx| {
             self.anims[idx].update();
+        }
+    }
+    
+    pub fn clear(self: *Animations) void {
+        for (0..self.anims.len) |idx| {
+            self.anims[idx].active = false;
         }
     }
 };
