@@ -53,6 +53,11 @@ const movePolicy: [12][3]u8 = .{
 var moveOffset: usize = 0;
 var moveId: usize = 0; //current guard id
 
+var walkAnim: ?*Anim = null;
+var climbAnim: ?*Anim = null;
+var hangAnim: ?*Anim = null;
+var fallAnim: ?*Anim = null;
+
 pub const Guard = struct {
     pos: Pos = .{},
     holePos: Pos = .{},
@@ -60,11 +65,15 @@ pub const Guard = struct {
     animation: i16 = Action.UNKNOWN,
     hasGold: i16 = 0,
     lastLeftRight: i16 = Action.UNKNOWN,
+    facing: i16 = Action.LEFT,
+    anim: ?*Anim = null,
+
     pub fn reset(self: *Guard, pos: Pos) void {
         self.pos = pos;
         self.hasGold = 0;
         self.action = Action.UNKNOWN;
         self.lastLeftRight = Action.UNKNOWN;
+        self.anim = walkAnim;
     }
 };
 
@@ -97,6 +106,28 @@ pub const Enemies = struct {
         moveOffset = 0;
         moveId = 0;
 
+        var anims = anim.Animations.instance();
+        walkAnim = anims.addAnimation(4, null);
+        const o: u8 = 12 * 3;
+        if (walkAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ o + 0, o + 1, o + 2, o + 3 })[0..]);
+        }
+        climbAnim = anims.addAnimation(4, null);
+        if (climbAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ o + 12, o + 13, o + 14, o + 15 })[0..]);
+        }
+        hangAnim = anims.addAnimation(4, null);
+        if (hangAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ o + 16, o + 17, o + 18, o + 19 })[0..]);
+        }
+        fallAnim = anims.addAnimation(4, null);
+        if (fallAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ o + 4, o + 5, o + 6, o + 7 })[0..]);
+        }
     }
 };
 
@@ -478,6 +509,39 @@ pub fn guardMoveStep(id: usize, act: i16) void {
 
     //check collision again
     //checkCollision(runner.pos.x, runner.pos.y);
+
+    // update animation
+    const nextAnim: ?*Anim = switch (curGuard.action) {
+        Action.RIGHT, Action.LEFT => blk: {
+            if (curToken == Tile.BAR) {
+                break :blk hangAnim;
+            }
+            break :blk walkAnim;
+        },
+        Action.UP, Action.DOWN => climbAnim,
+        Action.FALL, Action.FALL_BAR => fallAnim,
+        else => blk: {
+            if (curToken == Tile.BAR) {
+                hangAnim.?.ticks = 0;
+                break :blk hangAnim;
+            }
+            if (curToken == Tile.LADDR) {
+                climbAnim.?.ticks = 0;
+                break :blk climbAnim;
+            }
+            break :blk walkAnim;
+        },
+    };
+
+    if (curGuard.anim != nextAnim) {
+        curGuard.anim = nextAnim;
+    }
+
+    curGuard.facing = switch (curGuard.action) {
+        Action.LEFT => Action.LEFT,
+        Action.RIGHT => Action.RIGHT,
+        else => curGuard.facing,
+    };
 }
 
 var bestPath: i16 = 0;

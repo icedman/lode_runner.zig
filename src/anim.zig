@@ -8,22 +8,27 @@ const MAX_ANIMS = 16;
 pub const Anim = struct {
     // frames
     active: bool = false,
-    frame_count: u16 = 0,
-    current_frame: u16 = 0,
-   
+    frame_count: u8 = 0,
+    current_frame: u8 = 0,
+
+    sequence: []const u8 = "",
+
     // interval
-    length: u16 = 8,
-    ticks: u16 = 0,
-    speed: u16 = 1,
+    length: u8 = 8,
+    ticks: u8 = 0,
+    speed: u8 = 1,
 
     loop: bool = false,
+    stopped: bool = false,
 
     on_animate: AnimCallback = null,
     on_complete: AnimCallback = null,
 
     data: ?*anyopaque = null,
 
-    pub fn init(frame_count: u16, cb: AnimCallback) Anim {
+    pub const STOP: u8 = 255;
+
+    pub fn init(frame_count: u8, cb: AnimCallback) Anim {
         return Anim{
             .active = true,
             .frame_count = frame_count,
@@ -50,7 +55,42 @@ pub const Anim = struct {
                 }
             }
         }
-        self.ticks += self.speed;
+        if (!self.stopped) {
+            self.ticks += self.speed;
+        }
+    }
+
+    pub fn stop(self: *Anim) void {
+        self.stopped = true;
+    }
+
+    pub fn play(self: *Anim) void {
+        self.stopped = false;
+    }
+
+    pub fn clear(self: *Anim) void {
+        self.active = false;
+        self.data = null;
+        self.sequence = "";
+    }
+
+    pub fn setSequence(self: *Anim, sequence: []const u8) void {
+        self.sequence = sequence;
+        self.current_frame = 0;
+        self.ticks = 0;
+    }
+
+    pub fn getSequenceIndex(self: *Anim) u8 {
+        if (self.sequence.len == 0) return 0;
+        const f: f32 = @floatFromInt(self.current_frame);
+        const l: f32 = @floatFromInt(self.frame_count);
+        const s: f32 = @as(f32, @floatFromInt(self.sequence.len)) * f / l;
+        const si: usize = @intFromFloat(s);
+        const idx = self.sequence[si];
+        if (idx == Anim.STOP) {
+            self.stop();
+        }
+        return idx;
     }
 
     pub fn setData(self: *Anim, data: *anyopaque) void {
@@ -81,10 +121,10 @@ pub const Animations = struct {
         return animations_instance;
     }
 
-    pub fn addAnimation(self: *Animations, frames: u16, cb: AnimCallback) ?*Anim {
+    pub fn addAnimation(self: *Animations, frame_count: u8, cb: AnimCallback) ?*Anim {
         for (0..self.anims.len) |idx| {
             if (!self.anims[idx].active) {
-                self.anims[idx] = Anim.init(frames, cb);
+                self.anims[idx] = Anim.init(frame_count, cb);
                 return &self.anims[idx];
             }
         }
@@ -96,10 +136,10 @@ pub const Animations = struct {
             self.anims[idx].update();
         }
     }
-    
+
     pub fn clear(self: *Animations) void {
         for (0..self.anims.len) |idx| {
-            self.anims[idx].active = false;
+            self.anims[idx].clear();
         }
     }
 };

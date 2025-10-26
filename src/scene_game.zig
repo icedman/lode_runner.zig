@@ -47,12 +47,13 @@ const SceneData = struct {
 
 pub const Scene = game.scene.Scene(SceneData);
 var tileset: Image = undefined;
+var spritesheet: Image = undefined;
 
 fn initLodeRunner(allocator: Allocator) !void {
     anims = try Animations.init(allocator);
     enemies = try Enemies.init(allocator);
     runner = try Runner.init(allocator);
-    level = try Level.init(allocator, "", 0);
+    level = try Level.init(allocator, "", 1);
 }
 
 fn cleanupLodeRunner() void {
@@ -74,6 +75,9 @@ fn init(self: *Scene) !void {
 
     const engine = game.engine.instance();
     tileset = engine.platform.loadImage("tileset.png") catch {
+        return SceneError.OutOfMemory;
+    };
+    spritesheet = engine.platform.loadImage("characters.png") catch {
         return SceneError.OutOfMemory;
     };
 
@@ -145,7 +149,7 @@ fn update(self: *Scene, delta: f32) !void {
 fn winAnimComplete(self: *anim.Anim) void {
     _ = self;
     const lv = Level.instance();
-    _ = lv.load() catch {};
+    _ = lv.loadNext() catch {};
 }
 
 fn toSpriteIndex(base: i16) usize {
@@ -157,6 +161,8 @@ fn toSpriteIndex(base: i16) usize {
         Tile.GOLD => 6,
         Tile.GUARD => 7,
         Tile.RUNNER => 8,
+        Tile.TRAP => 0,
+        Tile.TRAP_REVEALED => 4,
         else => 18,
     };
 }
@@ -181,17 +187,24 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
                 const t = level.tiles[x][y];
                 if (t.base == Tile.EMPTY) continue;
                 if (t.base == Tile.HLADR) continue;
-                if (t.c == ':') continue; // digging
-                if (t.c == '_') continue; // dug
                 const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
                 try ctx.save();
                 ctx.translate(v1.x(), v1.y(), 0);
+
+                var tile_idx = toSpriteIndex(t.base);
+                if (t.base == Tile.TRAP and t.c == ' ') {
+                    tile_idx = toSpriteIndex(Tile.TRAP_REVEALED);
+                }
+
+                if (t.a) |a| {
+                    tile_idx = a.getSequenceIndex();
+                }
 
                 renderer.drawImageRect(ctx, Vec3.new(0, 0, 0), Vec3.new(TW, TW, 0), ImageRect.fromImage(
                     tileset,
                     16,
                     16,
-                    toSpriteIndex(t.base),
+                    tile_idx,
                 ));
 
                 ctx.restore();
@@ -212,11 +225,22 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
             ctx.translate(v1.x(), v1.y(), 0);
             ctx.translate(v2.x(), v2.y(), 0);
 
-            renderer.drawImageRect(ctx, Vec3.new(0, 0, 0), Vec3.new(TW, TW, 0), ImageRect.fromImage(
-                tileset,
+            var sprite_idx: u8 = 0;
+            if (g.anim) |a| {
+                sprite_idx = a.getSequenceIndex();
+            }
+
+            const face: f32 = switch (g.facing) {
+                Action.LEFT => 1,
+                Action.RIGHT => -1,
+                else => 1,
+            };
+            const off: f32 = if (face < 0) TW else 0;
+            renderer.drawImageRect(ctx, Vec3.new(off, 0, 0), Vec3.new(off + TW * face, TW, 0), ImageRect.fromImage(
+                spritesheet,
                 16,
                 16,
-                toSpriteIndex(Tile.GUARD),
+                sprite_idx,
             ));
 
             ctx.restore();
@@ -238,11 +262,23 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
             ctx.translate(v2.x(), v2.y(), 0);
             // ctx.scale(4, 4, 1);
             // renderer.drawText(ctx, Vec3.new(0, 0, 0), tc[0..2]);
-            renderer.drawImageRect(ctx, Vec3.new(0, 0, 0), Vec3.new(TW, TW, 0), ImageRect.fromImage(
-                tileset,
+
+            var sprite_idx: u8 = 0;
+            if (runner.anim) |a| {
+                sprite_idx = a.getSequenceIndex();
+            }
+
+            const face: f32 = switch (runner.facing) {
+                Action.LEFT => 1,
+                Action.RIGHT => -1,
+                else => 1,
+            };
+            const off: f32 = if (face < 0) TW else 0;
+            renderer.drawImageRect(ctx, Vec3.new(off, 0, 0), Vec3.new(off + TW * face, TW, 0), ImageRect.fromImage(
+                spritesheet,
                 16,
                 16,
-                toSpriteIndex(Tile.RUNNER),
+                sprite_idx,
             ));
             ctx.restore();
         }

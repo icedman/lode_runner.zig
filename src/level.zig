@@ -2,10 +2,12 @@ const std = @import("std");
 const runner = @import("runner.zig");
 const guard = @import("guard.zig");
 const types = @import("types.zig");
+const anim = @import("anim.zig");
 const Allocator = std.mem.Allocator;
 
 const Runner = runner.Runner;
 const Enemies = guard.Enemies;
+const Anim = anim.Anim;
 const Tile = types.Tile;
 
 pub const LEVEL_COLUMNS = types.NO_OF_TILES_X;
@@ -16,6 +18,7 @@ pub const MapTile = struct {
     act: i16 = 0,
     c: u8 = 0,
     b: u8 = 0,
+    a: ?*Anim = null,
 };
 
 var level_instance: *Level = undefined;
@@ -52,6 +55,9 @@ pub const Level = struct {
 
         const level = self.level;
 
+        var anims = anim.Animations.instance();
+        anims.clear();
+
         var enemies = Enemies.instance();
         enemies.reset();
 
@@ -67,9 +73,9 @@ pub const Level = struct {
                             if (row == .string) {
                                 const row_str = row.string;
                                 for (row_str, 0..) |c, col_idx| {
-                                    
+
                                     // reset
-                                    self.tiles[col_idx][row_idx]= MapTile{};
+                                    self.tiles[col_idx][row_idx] = MapTile{};
 
                                     const cc: u8 = switch (c) {
                                         ' ' => Tile.EMPTY,
@@ -119,6 +125,11 @@ pub const Level = struct {
         }
 
         return self;
+    }
+
+    pub fn loadNext(self: *Level) !*Level {
+        self.level += 1;
+        return self.load();
     }
 
     pub fn deinit(self: *Level) void {

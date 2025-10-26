@@ -60,6 +60,7 @@ pub const Tile = struct {
     pub const GOLD = 0x07;
     pub const GUARD = 0x08;
     pub const RUNNER = 0x09;
+    pub const TRAP_REVEALED = 0x10;
 };
 
 pub const NO_OF_TILES_X = 28;
