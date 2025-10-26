@@ -214,11 +214,13 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
         // guards
         for (0..enemies.count) |idx| {
             const g = &enemies.guards[idx];
-            if (g.action == Action.REBORN) continue;
-            const x = g.pos.x;
-            const y = g.pos.y;
-            const xo = g.pos.xOffset;
-            const yo = g.pos.yOffset;
+            const gpos = if (g.die_anim) g.die_pos else g.pos;
+
+            // if (g.action == Action.REBORN) continue;
+            const x = gpos.x;
+            const y = gpos.y;
+            const xo = gpos.xOffset;
+            const yo = gpos.yOffset;
             const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
             const v2 = Vec3.new(@as(f32, @floatFromInt(xo)), @as(f32, @floatFromInt(yo)), 0);
             try ctx.save();

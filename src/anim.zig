@@ -62,6 +62,9 @@ pub const Anim = struct {
 
     pub fn stop(self: *Anim) void {
         self.stopped = true;
+        if (self.on_complete) |cb| {
+            cb(self);
+        }
     }
 
     pub fn play(self: *Anim) void {
