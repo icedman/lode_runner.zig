@@ -51,12 +51,13 @@ const SceneData = struct {
 
 pub const Scene = game.scene.Scene(SceneData);
 var tileset: Image = undefined;
+var spritesheet: Image = undefined;
 
 fn initLodeRunner(allocator: Allocator) !void {
     anims = try Animations.init(allocator);
     enemies = try Enemies.init(allocator);
     runner = try Runner.init(allocator);
-    level = try Level.init(allocator, "", 0);
+    level = try Level.init(allocator, "", 1);
 }
 
 fn cleanupLodeRunner() void {
@@ -77,7 +78,10 @@ fn init(self: *Scene) !void {
     }
 
     const engine = game.engine.instance();
-    tileset = engine.platform.loadImage("tileset.png") catch {
+    tileset = engine.platform.loadImage("assets/images/tileset.png") catch {
+        return SceneError.OutOfMemory;
+    };
+    spritesheet = engine.platform.loadImage("assets/images/characters.png") catch {
         return SceneError.OutOfMemory;
     };
 
@@ -111,9 +115,11 @@ fn update(self: *Scene, delta: f32) !void {
     }
     if (engine.input_state.isActionDown("up")) {
         input = Action.UP;
+        runner.lastLeftRight = Action.UP;
     }
     if (engine.input_state.isActionDown("down")) {
         input = Action.DOWN;
+        runner.lastLeftRight = Action.DOWN;
     }
 
     anims.update();
@@ -143,7 +149,7 @@ fn update(self: *Scene, delta: f32) !void {
 
     runnr.moveRunner(input);
     grd.moveGuard();
-    
+
     // camera
     const renderer = &engine.renderer;
     const virtual_width: f32 = 400;
@@ -153,7 +159,7 @@ fn update(self: *Scene, delta: f32) !void {
 
     const map_width: f32 = types.tileWidth * @as(f32, @floatFromInt(level.width));
     const map_height: f32 = types.tileHeight * @as(f32, @floatFromInt(level.height));
-   
+
     const diff_x: f32 = virtual_width - map_width;
     const diff_y: f32 = virtual_height - map_height;
     const center_x: f32 = virtual_width / 2 - map_width / 2;
@@ -161,15 +167,15 @@ fn update(self: *Scene, delta: f32) !void {
     var map_x = center_x;
     var map_y = center_y;
 
-    if (runner.pos.x < 28/3) {
-        map_x -= diff_x/2;
-    } else if (runner.pos.x > 28-(28/3)) {
-        map_x += diff_x/2;
+    if (runner.pos.x < 28 / 3) {
+        map_x -= diff_x / 2;
+    } else if (runner.pos.x > 28 - (28 / 3)) {
+        map_x += diff_x / 2;
     }
-    if (runner.pos.y < 16/3) {
-        map_y -= diff_y/2;
-    } else if (runner.pos.y > 16-(16/3)) {
-        map_y += diff_y/2;
+    if (runner.pos.y < 16 / 3) {
+        map_y -= diff_y / 2;
+    } else if (runner.pos.y > 16 - (16 / 3)) {
+        map_y += diff_y / 2;
     }
     if (self.data) |data| {
         data.virtual_offset = Vec3.new(virtual_x, virtual_y, 0);
@@ -186,7 +192,7 @@ fn update(self: *Scene, delta: f32) !void {
 fn winAnimComplete(self: *anim.Anim) void {
     _ = self;
     const lv = Level.instance();
-    _ = lv.load() catch {};
+    _ = lv.loadNext() catch {};
 }
 
 fn toSpriteIndex(base: i16) usize {
@@ -198,6 +204,8 @@ fn toSpriteIndex(base: i16) usize {
         Tile.GOLD => 6,
         Tile.GUARD => 7,
         Tile.RUNNER => 8,
+        Tile.TRAP => 0,
+        Tile.TRAP_REVEALED => 4,
         else => 18,
     };
 }
@@ -206,12 +214,12 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
     const engine = game.engine.instance();
     const renderer = &engine.renderer;
 
-    const TW = types.tileWidth; 
-    
+    const TW = types.tileWidth;
+
     if (self.data) |data| {
         try ctx.save();
         ctx.translate(data.virtual_offset.x(), data.virtual_offset.y(), 0);
-        ctx.setColor(.{.r=255,.g=255,.b=255});
+        ctx.setColor(.{ .r = 255, .g = 255, .b = 255 });
         renderer.drawRectangle(ctx, Vec3.new(0, 0, 0), Vec3.new(400, 240, 0));
         ctx.restore();
 
@@ -226,17 +234,24 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
                 const t = level.tiles[x][y];
                 if (t.base == Tile.EMPTY) continue;
                 if (t.base == Tile.HLADR) continue;
-                if (t.c == ':') continue; // digging
-                if (t.c == '_') continue; // dug
                 const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
                 try ctx.save();
                 ctx.translate(v1.x(), v1.y(), 0);
+
+                var tile_idx = toSpriteIndex(t.base);
+                if (t.base == Tile.TRAP and t.c == ' ') {
+                    tile_idx = toSpriteIndex(Tile.TRAP_REVEALED);
+                }
+
+                if (t.a) |a| {
+                    tile_idx = a.getSequenceIndex();
+                }
 
                 renderer.drawImageRect(ctx, Vec3.new(0, 0, 0), Vec3.new(TW, TW, 0), ImageRect.fromImage(
                     tileset,
                     16,
                     16,
-                    toSpriteIndex(t.base),
+                    tile_idx,
                 ));
 
                 ctx.restore();
@@ -246,21 +261,35 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
         // guards
         for (0..enemies.count) |idx| {
             const g = &enemies.guards[idx];
-            if (g.action == Action.REBORN) continue;
-            const x = g.pos.x;
-            const y = g.pos.y;
-            const xo = g.pos.xOffset;
-            const yo = g.pos.yOffset;
+            const gpos = if (g.die_anim) g.die_pos else g.pos;
+
+            // if (g.action == Action.REBORN) continue;
+            const x = gpos.x;
+            const y = gpos.y;
+            const xo = gpos.xOffset;
+            const yo = gpos.yOffset;
             const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
             const v2 = Vec3.new(@as(f32, @floatFromInt(xo)), @as(f32, @floatFromInt(yo)), 0);
             try ctx.save();
             ctx.translate(v1.x(), v1.y(), 0);
             ctx.translate(v2.x(), v2.y(), 0);
-            renderer.drawImageRect(ctx, Vec3.new(0, 0, 0), Vec3.new(TW, TW, 0), ImageRect.fromImage(
-                tileset,
+
+            var sprite_idx: u8 = 0;
+            if (g.anim) |a| {
+                sprite_idx = a.getSequenceIndex();
+            }
+
+            const face: f32 = switch (g.facing) {
+                Action.LEFT => 1,
+                Action.RIGHT => -1,
+                else => 1,
+            };
+            const off: f32 = if (face < 0) TW else 0;
+            renderer.drawImageRect(ctx, Vec3.new(off, 0, 0), Vec3.new(off + TW * face, TW, 0), ImageRect.fromImage(
+                spritesheet,
                 16,
                 16,
-                toSpriteIndex(Tile.GUARD),
+                sprite_idx,
             ));
             ctx.restore();
         }
@@ -275,21 +304,33 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
             // std.debug.print("{c}\n", .{t.c});
             const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
             const v2 = Vec3.new(@as(f32, @floatFromInt(xo)), @as(f32, @floatFromInt(yo)), 0);
-            // const tc: [2:0]u8 = .{ 'R', 0 };
             try ctx.save();
             ctx.translate(v1.x(), v1.y(), 0);
             ctx.translate(v2.x(), v2.y(), 0);
             // ctx.scale(4, 4, 1);
+            // const tc: [2:0]u8 = .{ 'R', 0 };
             // renderer.drawText(ctx, Vec3.new(0, 0, 0), tc[0..2]);
-            renderer.drawImageRect(ctx, Vec3.new(0, 0, 0), Vec3.new(TW, TW, 0), ImageRect.fromImage(
-                tileset,
+
+            var sprite_idx: u8 = 0;
+            if (runner.anim) |a| {
+                sprite_idx = a.getSequenceIndex();
+            }
+
+            const face: f32 = switch (runner.facing) {
+                Action.LEFT => 1,
+                Action.RIGHT => -1,
+                else => 1,
+            };
+            const off: f32 = if (face < 0) TW else 0;
+            renderer.drawImageRect(ctx, Vec3.new(off, 0, 0), Vec3.new(off + TW * face, TW, 0), ImageRect.fromImage(
+                spritesheet,
                 16,
                 16,
-                toSpriteIndex(Tile.RUNNER),
+                sprite_idx,
             ));
             ctx.restore();
         }
-    
+
         ctx.restore();
     }
 }

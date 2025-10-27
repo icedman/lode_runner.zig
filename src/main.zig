@@ -66,7 +66,7 @@ pub fn init(ctx: jok.Context) !void {
     const allocator = ctx.allocator();
 
     global_ctx = ctx;
-    try physfs.mount("assets", "", true);
+    try physfs.mount("physfs", "", true);
 
     lr.randSeed(0);
 

@@ -60,6 +60,7 @@ pub const Tile = struct {
     pub const GOLD = 0x07;
     pub const GUARD = 0x08;
     pub const RUNNER = 0x09;
+    pub const TRAP_REVEALED = 0x10;
 };
 
 pub const NO_OF_TILES_X = 28;
@@ -67,9 +68,9 @@ pub const NO_OF_TILES_Y = 16;
 pub const maxTileX = NO_OF_TILES_X - 1;
 pub const maxTileY = NO_OF_TILES_Y - 1;
 
-pub const scaleDown = 2;
-pub const tileWidth = 40 / scaleDown;
-pub const tileHeight = 44 / scaleDown;
+pub const scaleDown = 1;
+pub const tileWidth = 16; // 40 / scaleDown;
+pub const tileHeight = 16; // 44 / scaleDown;
 pub const W2 = tileWidth / 2;
 pub const W4 = tileWidth / 4;
 pub const H2 = tileWidth / 2;

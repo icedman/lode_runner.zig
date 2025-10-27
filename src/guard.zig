@@ -28,12 +28,27 @@ const W2 = types.W2;
 const H4 = types.H4;
 const W4 = types.W4;
 
-const REBORN_FRAMES = 16;
+const REBORN_FRAMES = 32;
 const CLIMB_OUT_FRAMES = 8;
 const CLIMB_WAIT_FRAMES = 16;
 
 const setRunnerDead = runr.setRunnerDead;
 const checkGold = level.checkGold;
+
+const _o = 12 * 3;
+const DIE_ANIM_SEQUENCE = [_]u8{
+    // die
+    _o + 4,    _o + 5, _o + 6, _o + 7,
+    Anim.STOP,
+};
+
+const REBORN_ANIM_SEQUENCE = [_]u8{
+    // wait
+    10,      10,        10,      10,      10,
+    // reborn,
+    _o + 8,  _o + 20,   _o + 21, _o + 23, _o + 23,
+    _o + 23, Anim.STOP,
+};
 
 const movePolicy: [12][3]u8 = .{
     .{ 0, 0, 0 }, //* move_map is used to find *//
@@ -53,18 +68,31 @@ const movePolicy: [12][3]u8 = .{
 var moveOffset: usize = 0;
 var moveId: usize = 0; //current guard id
 
+var walkAnim: ?*Anim = null;
+var climbAnim: ?*Anim = null;
+var hangAnim: ?*Anim = null;
+var fallAnim: ?*Anim = null;
+
 pub const Guard = struct {
     pos: Pos = .{},
+    reborn_pos: Pos = .{},
     holePos: Pos = .{},
     action: i16 = Action.UNKNOWN,
     animation: i16 = Action.UNKNOWN,
     hasGold: i16 = 0,
     lastLeftRight: i16 = Action.UNKNOWN,
+    facing: i16 = Action.LEFT,
+    anim: ?*Anim = null,
+    die_pos: Pos = .{},
+    die_anim: bool = false,
+
     pub fn reset(self: *Guard, pos: Pos) void {
         self.pos = pos;
         self.hasGold = 0;
         self.action = Action.UNKNOWN;
         self.lastLeftRight = Action.UNKNOWN;
+        self.anim = walkAnim;
+        self.die_anim = false;
     }
 };
 
@@ -97,6 +125,28 @@ pub const Enemies = struct {
         moveOffset = 0;
         moveId = 0;
 
+        var anims = anim.Animations.instance();
+        walkAnim = anims.addAnimation(4, null);
+        const o: u8 = 12 * 3;
+        if (walkAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ o + 0, o + 1, o + 2, o + 3 })[0..]);
+        }
+        climbAnim = anims.addAnimation(4, null);
+        if (climbAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ o + 12, o + 13, o + 14, o + 15 })[0..]);
+        }
+        hangAnim = anims.addAnimation(4, null);
+        if (hangAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ o + 16, o + 17, o + 18, o + 19 })[0..]);
+        }
+        fallAnim = anims.addAnimation(4, null);
+        if (fallAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ o + 4, o + 5, o + 6, o + 7 })[0..]);
+        }
     }
 };
 
@@ -478,6 +528,39 @@ pub fn guardMoveStep(id: usize, act: i16) void {
 
     //check collision again
     //checkCollision(runner.pos.x, runner.pos.y);
+
+    // update animation
+    const nextAnim: ?*Anim = switch (curGuard.action) {
+        Action.RIGHT, Action.LEFT => blk: {
+            if (curToken == Tile.BAR) {
+                break :blk hangAnim;
+            }
+            break :blk walkAnim;
+        },
+        Action.UP, Action.DOWN => climbAnim,
+        Action.FALL, Action.FALL_BAR => fallAnim,
+        else => blk: {
+            if (curToken == Tile.BAR) {
+                hangAnim.?.ticks = 0;
+                break :blk hangAnim;
+            }
+            if (curToken == Tile.LADDR) {
+                climbAnim.?.ticks = 0;
+                break :blk climbAnim;
+            }
+            break :blk walkAnim;
+        },
+    };
+
+    if (curGuard.anim != nextAnim) {
+        curGuard.anim = nextAnim;
+    }
+
+    curGuard.facing = switch (curGuard.action) {
+        Action.LEFT => Action.LEFT,
+        Action.RIGHT => Action.RIGHT,
+        else => curGuard.facing,
+    };
 }
 
 var bestPath: i16 = 0;
@@ -933,12 +1016,34 @@ pub fn guardReborn(x: u16, y: u16) void {
             }
         }
 
+        curGuard.die_pos = curGuard.pos;
         curGuard.pos = .{ .x = bornX, .y = bornY, .xOffset = 0, .yOffset = 0 };
         curGuard.action = Action.REBORN;
         var anims = anim.Animations.instance();
         const rebornAnim = anims.addAnimation(REBORN_FRAMES, rebornComplete);
         if (rebornAnim) |an| {
             an.setData(curGuard);
+        }
+
+        const dieAnim = anims.addAnimation(12, dieAnimComplete);
+        if (dieAnim) |an| {
+            an.setData(curGuard);
+            curGuard.die_anim = true;
+            curGuard.anim = dieAnim;
+            an.setSequence(DIE_ANIM_SEQUENCE[0..]);
+        }
+    }
+}
+
+fn dieAnimComplete(self: *Anim) void {
+    if (self.data) |data| {
+        const g: *Guard = @ptrCast(@alignCast(data));
+        g.die_anim = false;
+        var anims = anim.Animations.instance();
+        const rebornAnim = anims.addAnimation(24, null);
+        if (rebornAnim) |an| {
+            g.anim = rebornAnim;
+            an.setSequence(REBORN_ANIM_SEQUENCE[0..]);
         }
     }
 }

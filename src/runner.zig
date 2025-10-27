@@ -29,12 +29,29 @@ var runner_instance: *Runner = undefined;
 var holes: [16]Hole = [_]Hole{Hole{}} ** 16;
 var hole_idx: usize = 0;
 
-const DIG_FRAMES = 12;
+const DIG_FRAMES = 8;
 const FILL_FRAMES = 32;
 const DIE_FRAMES = 16;
 
+const DIG_SEQUENCE = [_]u8{ 11, 22, 33, 44, 55 };
+const FILL_SEQUENCE = [_]u8{
+    18, 18, 18, 18, 18,
+    18, 18, 18, 18, 18,
+    18, 18, 18, 18, 18,
+    56, 45, 34, 23, 12,
+};
+
 const checkGold = level.checkGold;
 const removeGold = grd.removeGold;
+
+// todo these get run despite not yet being used
+var idleAnim: ?*Anim = null;
+var walkAnim: ?*Anim = null;
+var climbAnim: ?*Anim = null;
+var hangAnim: ?*Anim = null;
+var fallAnim: ?*Anim = null;
+var digAnim: ?*Anim = null;
+var dieAnim: ?*Anim = null;
 
 pub const Runner = struct {
     allocator: Allocator,
@@ -43,6 +60,8 @@ pub const Runner = struct {
     action: i16 = Action.UNKNOWN,
     animation: i16 = Action.UNKNOWN,
     lastLeftRight: i16 = Action.UNKNOWN,
+    facing: i16 = Action.LEFT,
+    anim: ?*Anim = null,
 
     pub fn init(allocator: Allocator) !*Runner {
         const runner = try allocator.create(Runner);
@@ -58,9 +77,6 @@ pub const Runner = struct {
     }
 
     pub fn reset(self: *Runner, pos: Pos) void {
-        var anims = anim.Animations.instance();
-        anims.clear();
-
         self.pos = pos;
         self.state = State.OK_TO_MOVE;
         self.action = Action.UNKNOWN;
@@ -68,6 +84,46 @@ pub const Runner = struct {
         for (0..holes.len) |idx| {
             holes[idx].action = Action.STOP;
         }
+
+        // clear this somewhere
+        var anims = anim.Animations.instance();
+
+        idleAnim = anims.addAnimation(1, null);
+        if (idleAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{1})[0..]);
+        }
+        walkAnim = anims.addAnimation(4, null);
+        if (walkAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ 0, 1, 2, 3 })[0..]);
+        }
+        climbAnim = anims.addAnimation(4, null);
+        if (climbAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ 12, 13, 14, 15 })[0..]);
+        }
+        hangAnim = anims.addAnimation(4, null);
+        if (hangAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ 16, 17, 18, 19 })[0..]);
+        }
+        fallAnim = anims.addAnimation(4, null);
+        if (fallAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ 4, 5, 6, 7 })[0..]);
+        }
+        digAnim = anims.addAnimation(4, null);
+        if (digAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ 24, 24, 25, 26, 26 })[0..]);
+        }
+        dieAnim = anims.addAnimation(12, null);
+        if (dieAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ 28, 29, 30, 31, 32, 33, 34, 35, 10, 10, 10, Anim.STOP })[0..]);
+        }
+        self.anim = idleAnim;
     }
 
     pub fn instance() *Runner {
@@ -193,7 +249,7 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
     var centerX: i16 = Action.STOP;
     var centerY: i16 = Action.STOP;
     // const curShape: []const u8 = "";//runner.shape;
-    var newShape: []const u8 = ""; //runner.shape;
+    // var newShape: []const u8 = ""; //runner.shape;
 
     // interpret action for center movement
     switch (action) {
@@ -219,6 +275,10 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
     }
 
     curToken = map[x][y].base;
+    if (curToken == Tile.TRAP) {
+        // reveal trap
+        map[x][y].c = ' ';
+    }
 
     // UP
     if (action == Action.UP) {
@@ -232,7 +292,7 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
             yOffset = tileH + yOffset;
             // if (map[x][y].act == Tile.GUARD and guardAlive(x, y)) setRunnerDead();
         }
-        newShape = "runUpDn";
+        // newShape = "runUpDn";
     }
 
     if (centerY == Action.UP) {
@@ -271,7 +331,7 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
         }
 
         if (action == Action.DOWN) {
-            newShape = "runUpDn";
+            // newShape = "runUpDn";
         } else {
             // Action.FALL or Action.FALL_BAR
             if (y < maxTileY and map[x][y + 1].act == Tile.GUARD) {
@@ -281,19 +341,19 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
                 // if (yOffset > guardYOffset) yOffset = guardYOffset;
             }
 
-            if (action == Action.FALL_BAR) {
-                if (runner.lastLeftRight == Action.LEFT) {
-                    newShape = "barLeft";
-                } else {
-                    newShape = "barRight";
-                }
-            } else {
-                if (runner.lastLeftRight == Action.LEFT) {
-                    newShape = "fallLeft";
-                } else {
-                    newShape = "fallRight";
-                }
-            }
+            // if (action == Action.FALL_BAR) {
+            //     if (runner.lastLeftRight == Action.LEFT) {
+            //         newShape = "barLeft";
+            //     } else {
+            //         newShape = "barRight";
+            //     }
+            // } else {
+            //     if (runner.lastLeftRight == Action.LEFT) {
+            //         newShape = "fallLeft";
+            //     } else {
+            //         newShape = "fallRight";
+            //     }
+            // }
         }
     }
 
@@ -314,11 +374,11 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
             xOffset = tileW + xOffset;
             // if (map[x][y].act == Tile.GUARD and guardAlive(x, y)) setRunnerDead();
         }
-        if (curToken == Tile.BAR) {
-            newShape = "barLeft";
-        } else {
-            newShape = "runLeft";
-        }
+        // if (curToken == Tile.BAR) {
+        //     newShape = "barLeft";
+        // } else {
+        //     newShape = "runLeft";
+        // }
     }
 
     if (centerX == Action.LEFT) {
@@ -398,6 +458,41 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
 
     // check collision with guard
     checkCollision(x, y);
+
+    // update animation
+    const nextAnim: ?*Anim = switch (runner.action) {
+        Action.RIGHT, Action.LEFT => blk: {
+            if (curToken == Tile.BAR) {
+                break :blk hangAnim;
+            }
+            break :blk walkAnim;
+        },
+        Action.DIG_RIGHT, Action.DIG_LEFT => digAnim,
+        Action.UP, Action.DOWN => climbAnim,
+        Action.FALL, Action.FALL_BAR => fallAnim,
+        Action.DEAD => dieAnim,
+        else => blk: {
+            if (curToken == Tile.BAR) {
+                hangAnim.?.ticks = 0;
+                break :blk hangAnim;
+            }
+            if (curToken == Tile.LADDR) {
+                climbAnim.?.ticks = 0;
+                break :blk climbAnim;
+            }
+            break :blk idleAnim;
+        },
+    };
+
+    if (runner.anim != nextAnim) {
+        runner.anim = nextAnim;
+    }
+
+    runner.facing = switch (runner.action) {
+        Action.LEFT, Action.DIG_LEFT => Action.LEFT,
+        Action.RIGHT, Action.DIG_RIGHT => Action.RIGHT,
+        else => runner.facing,
+    };
 }
 
 fn checkCollision(x: u16, y: u16) void {
@@ -463,6 +558,7 @@ fn digHoleComplete(self: *Anim) void {
         const h: *Hole = @ptrCast(@alignCast(data));
         var map = &Level.instance().tiles;
         map[h.x][h.y].c = '_';
+        map[h.x][h.y].a = null;
         map[h.x][h.y].act = Tile.EMPTY;
         fillHole(h);
     }
@@ -488,12 +584,14 @@ fn digHole(action: i16) void {
     hole_idx = @mod(hole_idx + 1, 16);
 
     var anims = anim.Animations.instance();
-    const digAnim = anims.addAnimation(DIG_FRAMES, digHoleComplete);
+    const drillAnim = anims.addAnimation(DIG_FRAMES, digHoleComplete);
     hole.x = x;
     hole.y = y + 1;
     hole.action = Action.DIGGING;
-    if (digAnim) |an| {
+    if (drillAnim) |an| {
         an.setData(hole);
+        an.setSequence(DIG_SEQUENCE[0..]);
+        map[x][y + 1].a = drillAnim;
         map[x][y + 1].c = ':';
     }
 }
@@ -504,6 +602,7 @@ fn fillHoleComplete(self: *Anim) void {
         var map = &Level.instance().tiles;
         const trapped = map[h.x][h.y].act;
         map[h.x][h.y].c = map[h.x][h.y].b;
+        map[h.x][h.y].a = null;
         map[h.x][h.y].act = map[h.x][h.y].base;
 
         if (trapped == Tile.GUARD) {
@@ -519,12 +618,14 @@ fn fillHoleComplete(self: *Anim) void {
 
 fn fillHole(hole: *Hole) void {
     var anims = anim.Animations.instance();
-    const holeObj = anims.addAnimation(FILL_FRAMES, fillHoleComplete);
-    if (holeObj) |ho| {
+    const fillAnim = anims.addAnimation(FILL_FRAMES, fillHoleComplete);
+    if (fillAnim) |an| {
         hole.action = Action.FILLING;
-        ho.setData(hole);
+        an.setData(hole);
+        an.setSequence(FILL_SEQUENCE[0..]);
         var map = &Level.instance().tiles;
         map[hole.x][hole.y].c = '_';
+        map[hole.x][hole.y].a = fillAnim;
     }
 }
 
@@ -553,6 +654,8 @@ pub fn setRunnerDead() void {
     const runner = Runner.instance();
     runner.action = Action.DEAD;
     var anims = anim.Animations.instance();
-    const dieAnim = anims.addAnimation(DIE_FRAMES, dieAnimComplete);
-    _ = dieAnim;
+    const deadAnim = anims.addAnimation(DIE_FRAMES, dieAnimComplete);
+    _ = deadAnim;
+    runner.anim = dieAnim;
+    dieAnim.?.current_frame = 0;
 }
