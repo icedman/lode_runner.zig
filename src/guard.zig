@@ -44,11 +44,10 @@ const DIE_ANIM_SEQUENCE = [_]u8{
 
 const REBORN_ANIM_SEQUENCE = [_]u8{
     // wait
-    10, 10, 10, 10, 10,
+    10,      10,        10,      10,      10,
     // reborn,
-    _o + 8,    _o + 20, _o + 21,
-    _o + 23,   _o + 23, _o + 23,
-    Anim.STOP,
+    _o + 8,  _o + 20,   _o + 21, _o + 23, _o + 23,
+    _o + 23, Anim.STOP,
 };
 
 const movePolicy: [12][3]u8 = .{
@@ -1016,7 +1015,7 @@ pub fn guardReborn(x: u16, y: u16) void {
                 bornY += 1;
             }
         }
-       
+
         curGuard.die_pos = curGuard.pos;
         curGuard.pos = .{ .x = bornX, .y = bornY, .xOffset = 0, .yOffset = 0 };
         curGuard.action = Action.REBORN;

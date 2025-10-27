@@ -13,6 +13,28 @@ const Tile = types.Tile;
 pub const LEVEL_COLUMNS = types.NO_OF_TILES_X;
 pub const LEVEL_ROWS = types.NO_OF_TILES_Y;
 
+const LevelFile = struct {
+    name: []const u8 = undefined,
+    contents: []const u8 = undefined,
+};
+
+pub const level_files: [1]LevelFile = [_]LevelFile{
+    .{
+        .name = "original",
+        .contents = @embedFile("levels/original.txt"),
+    },
+};
+
+pub fn loadLevelFile(name: []const u8) *const LevelFile {
+    for (0..level_files.len) |idx| {
+        const t = &level_files[idx];
+        if (std.mem.indexOf(u8, t.name, name)) |_| {
+            return t;
+        }
+    }
+    unreachable;
+}
+
 pub const MapTile = struct {
     base: i16 = 0,
     act: i16 = 0,
@@ -48,8 +70,92 @@ pub const Level = struct {
     }
 
     pub fn load(self: *Level) !*Level {
-        const data = @embedFile("./levels/original.json");
-        const parsed = try std.json.parseFromSlice(std.json.Value, self.allocator, data, .{ .ignore_unknown_fields = true });
+        const level_file = loadLevelFile("original");
+        const level_index: usize = 0; // choose which level to show
+
+        var anims = anim.Animations.instance();
+        anims.clear();
+
+        var enemies = Enemies.instance();
+        enemies.reset();
+
+        var split_iter = std.mem.splitSequence(u8, level_file.contents, "~");
+        var i: usize = 0;
+        var found = false;
+
+        while (split_iter.next()) |section| {
+            if (i == level_index) {
+                found = true;
+                var line_iter = std.mem.splitScalar(u8, section, '\n');
+                var row_idx: usize = 0;
+                while (line_iter.next()) |line| {
+                    // skip empty lines (common after split)
+                    // if (line.len > 0)
+                    //     std.debug.print("{s}\n", .{line});
+
+                    const row_str = line;
+                    for (row_str, 0..) |c, col_idx| {
+
+                        // reset
+                        self.tiles[col_idx][row_idx] = MapTile{};
+
+                        const cc: u8 = switch (c) {
+                            ' ' => Tile.EMPTY,
+                            '#' => Tile.BLOCK,
+                            '@' => Tile.SOLID,
+                            'H' => Tile.LADDR,
+                            '-' => Tile.BAR,
+                            'X' => Tile.TRAP,
+                            'S' => Tile.HLADR,
+                            '$' => blk: {
+                                self.gold_count += 1;
+                                break :blk Tile.GOLD;
+                            },
+                            '0' => blk: {
+                                // GUARD_T,
+                                var g = &enemies.guards[enemies.count];
+                                g.reset(.{
+                                    .x = @intCast(col_idx),
+                                    .y = @intCast(row_idx),
+                                });
+                                enemies.count += 1;
+                                break :blk Tile.EMPTY;
+                            },
+                            '&' => blk: {
+                                // RUNNER_T
+                                Runner.instance().reset(.{
+                                    .x = @intCast(col_idx),
+                                    .y = @intCast(row_idx),
+                                });
+                                break :blk Tile.EMPTY;
+                            },
+                            else => Tile.EMPTY, // default/fallback
+                        };
+
+                        self.tiles[col_idx][row_idx].c = c;
+                        self.tiles[col_idx][row_idx].b = c;
+                        self.tiles[col_idx][row_idx].base = cc;
+                        self.tiles[col_idx][row_idx].act = cc;
+                        // std.debug.print("{c}{} ", .{c, cc});
+                    }
+
+                    row_idx += 1;
+                }
+                break;
+            }
+            i += 1;
+        }
+
+        // if (!found) {
+        //     std.debug.print("Level {} not found.\n", .{level_index});
+        // }
+
+        return self;
+    }
+
+    pub fn loadJSON(self: *Level) !*Level {
+        const data = loadLevelFile("original");
+        const parsed = try std.json.parseFromSlice(std.json.Value, self.allocator, data.contents, .{ .ignore_unknown_fields = true });
         defer parsed.deinit();
         const root = parsed.value;
 
@@ -179,5 +285,5 @@ pub fn checkGold() void {
         showHiddenLaddr();
     }
 
-    std.debug.print("{}\n", .{gold_count});
+    // std.debug.print("{}\n", .{gold_count});
 }
