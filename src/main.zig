@@ -20,7 +20,7 @@ const j2d = jok.j2d;
 const Color = jok.Color;
 const physfs = jok.physfs;
 const jok_window_size = jok.config.WindowSize{
-    .custom = .{ .width = 1280, .height = 720 },
+    .custom = .{ .width = 800, .height = 600 },
 };
 
 const Allocator = std.mem.Allocator;
@@ -79,7 +79,7 @@ pub fn init(ctx: jok.Context) !void {
         file_path = arg;
     }
 
-    var engine = try game.engine.init(allocator);
+    var engine = try game.engine.init(allocator, jok_window_size.custom.width, jok_window_size.custom.height);
     engine.platform.image_loader = image_loader;
     const scene = try lr.createGameScene(allocator, "", 0);
     engine.setScene(@ptrCast(scene));

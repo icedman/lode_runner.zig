@@ -43,6 +43,10 @@ const SceneData = struct {
     id: usize = 0,
     path: []const u8 = "",
     level: u16 = 0,
+
+    virtual_offset: Vec3 = Vec3.zero(),
+    map_offset: Vec3 = Vec3.zero(),
+    current_offset: Vec3 = Vec3.zero(),
 };
 
 pub const Scene = game.scene.Scene(SceneData);
@@ -87,7 +91,6 @@ fn enter(self: *Scene) game.scene.SceneError!void {
 fn update(self: *Scene, delta: f32) !void {
     const engine = game.engine.instance();
 
-    _ = self;
     _ = delta;
 
     var input: i16 = runner.lastLeftRight; //  Action.UNKNOWN;
@@ -140,6 +143,44 @@ fn update(self: *Scene, delta: f32) !void {
 
     runnr.moveRunner(input);
     grd.moveGuard();
+    
+    // camera
+    const renderer = &engine.renderer;
+    const virtual_width: f32 = 400;
+    const virtual_height: f32 = 240;
+    const virtual_x: f32 = @as(f32, @floatFromInt(renderer.screen.width)) / 2 - virtual_width / 2;
+    const virtual_y: f32 = @as(f32, @floatFromInt(renderer.screen.height)) / 2 - virtual_height / 2;
+
+    const map_width: f32 = types.tileWidth * @as(f32, @floatFromInt(level.width));
+    const map_height: f32 = types.tileHeight * @as(f32, @floatFromInt(level.height));
+   
+    const diff_x: f32 = virtual_width - map_width;
+    const diff_y: f32 = virtual_height - map_height;
+    const center_x: f32 = virtual_width / 2 - map_width / 2;
+    const center_y: f32 = virtual_height / 2 - map_height / 2;
+    var map_x = center_x;
+    var map_y = center_y;
+
+    if (runner.pos.x < 28/3) {
+        map_x -= diff_x/2;
+    } else if (runner.pos.x > 28-(28/3)) {
+        map_x += diff_x/2;
+    }
+    if (runner.pos.y < 16/3) {
+        map_y -= diff_y/2;
+    } else if (runner.pos.y > 16-(16/3)) {
+        map_y += diff_y/2;
+    }
+    if (self.data) |data| {
+        data.virtual_offset = Vec3.new(virtual_x, virtual_y, 0);
+        data.map_offset = Vec3.new(map_x, map_y, 0);
+        if (level.first_render) {
+            data.current_offset = data.virtual_offset.add(data.map_offset);
+            level.first_render = false;
+        } else {
+            data.current_offset = data.current_offset.lerp(data.virtual_offset.add(data.map_offset), 0.1);
+        }
+    }
 }
 
 fn winAnimComplete(self: *anim.Anim) void {
@@ -165,15 +206,19 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
     const engine = game.engine.instance();
     const renderer = &engine.renderer;
 
+    const TW = types.tileWidth; 
+    
     if (self.data) |data| {
-        _ = data;
+        try ctx.save();
+        ctx.translate(data.virtual_offset.x(), data.virtual_offset.y(), 0);
+        ctx.setColor(.{.r=255,.g=255,.b=255});
+        renderer.drawRectangle(ctx, Vec3.new(0, 0, 0), Vec3.new(400, 240, 0));
+        ctx.restore();
 
         try ctx.save();
-        ctx.setColor(.{ .r = 255, .g = 255, .b = 255 });
-        const TW = types.tileWidth; // : u16 = (renderer.screen.width / 28);
+        ctx.translate(data.current_offset.x(), data.current_offset.y(), 0);
 
-        // ctx.scale(2, 2, 0);
-        // ctx.translate(TW * 1.5, TW * 1.5, 0);
+        ctx.setColor(.{ .r = 255, .g = 255, .b = 255 });
 
         // draw map
         for (0..level.height) |y| {
@@ -211,14 +256,12 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
             try ctx.save();
             ctx.translate(v1.x(), v1.y(), 0);
             ctx.translate(v2.x(), v2.y(), 0);
-
             renderer.drawImageRect(ctx, Vec3.new(0, 0, 0), Vec3.new(TW, TW, 0), ImageRect.fromImage(
                 tileset,
                 16,
                 16,
                 toSpriteIndex(Tile.GUARD),
             ));
-
             ctx.restore();
         }
 
@@ -246,6 +289,7 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
             ));
             ctx.restore();
         }
+    
         ctx.restore();
     }
 }

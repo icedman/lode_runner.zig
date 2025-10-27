@@ -28,6 +28,7 @@ pub const Level = struct {
     width: usize = 0,
     height: usize = 0,
     gold_count: usize = 0,
+    first_render: bool = true,
 
     pub fn init(allocator: Allocator, source: []const u8, level: usize) !*Level {
         const level_map = try allocator.create(Level);
@@ -38,6 +39,7 @@ pub const Level = struct {
             .gold_count = 0,
             .width = LEVEL_COLUMNS,
             .height = LEVEL_ROWS,
+            .first_render = true,
         };
 
         level_instance = level_map;
