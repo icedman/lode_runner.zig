@@ -650,6 +650,7 @@ fn digHole(action: i16) void {
 fn fillHoleComplete(self: *Anim) void {
     if (self.data) |data| {
         const h: *Hole = @ptrCast(@alignCast(data));
+        h.action = Action.UNKNOWN;
         var map = &Level.instance().tiles;
         const trapped = map[h.x][h.y].act;
         map[h.x][h.y].c = map[h.x][h.y].b;

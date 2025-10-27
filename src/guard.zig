@@ -1016,9 +1016,14 @@ pub fn guardReborn(x: u16, y: u16) void {
             }
         }
 
-        curGuard.die_pos = curGuard.pos;
-        curGuard.pos = .{ .x = bornX, .y = bornY, .xOffset = 0, .yOffset = 0 };
+        const has_gold = curGuard.hasGold;
+        const die_pos = curGuard.pos;
+
+        curGuard.reset(.{ .x = bornX, .y = bornY, .xOffset = 0, .yOffset = 0 });
+        curGuard.die_pos = die_pos;
+        curGuard.hasGold = has_gold;
         curGuard.action = Action.REBORN;
+
         var anims = anim.Animations.instance();
         const rebornAnim = anims.addAnimation(REBORN_FRAMES, rebornComplete);
         if (rebornAnim) |an| {
@@ -1052,5 +1057,6 @@ fn rebornComplete(self: *Anim) void {
     if (self.data) |data| {
         const g: *Guard = @ptrCast(@alignCast(data));
         g.action = Action.UNKNOWN;
+        g.anim = null;
     }
 }

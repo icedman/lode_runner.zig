@@ -4,7 +4,7 @@ const Allocator = std.mem.Allocator;
 const ArrayList = std.ArrayList;
 
 pub const AnimCallback = ?*const fn (*Anim) void;
-const MAX_ANIMS = 16;
+const MAX_ANIMS = 32;
 
 pub const Anim = struct {
     // frames
@@ -33,6 +33,10 @@ pub const Anim = struct {
         return Anim{
             .active = true,
             .frame_count = frame_count,
+            .current_frame = 0,
+            .ticks = 0,
+            .data = null,
+            .on_animate = null,
             .on_complete = cb,
         };
     }
