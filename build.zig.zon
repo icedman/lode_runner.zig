@@ -43,7 +43,7 @@
         },
         .game = .{
             .url = "../game.zig",
-            .hash = "game_zig-0.0.0-ON08SuP7AADhOV3kWw7js3CrPNUn9EErkHh2Wl29wZ7y",
+            .hash = "game_zig-0.0.0-ON08Sgv8AAAIVcuzEOnoSZgzGa1oYJwp-Nd-eMqo0Cbo",
         },
         .za = .{
             .url = "../zalgebra",

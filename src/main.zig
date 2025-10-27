@@ -46,7 +46,7 @@ fn makeNullTerminated(allocator: std.mem.Allocator, s: []const u8) ![:0]u8 {
 fn image_loader(platform: *Platform, path: []const u8) !Image {
     const allocator = platform.allocator;
 
-    std.debug.print("loading {s}\n", .{path});
+    std.debug.print("loading image#{} {s}\n", .{texture_count, path});
     const cstr = try makeNullTerminated(allocator, path);
     defer allocator.free(cstr);
     const tx = global_ctx.renderer().createTextureFromFile(allocator, cstr, .static, false) catch |err| {
@@ -68,7 +68,7 @@ fn image_loader(platform: *Platform, path: []const u8) !Image {
 fn sound_loader(platform: *Platform, path: []const u8) !Sound{
     const allocator = platform.allocator;
 
-    std.debug.print("loading {s}\n", .{path});
+    std.debug.print("loading sound#{} {s}\n", .{sound_count, path});
     const cstr = try makeNullTerminated(allocator, path);
     defer allocator.free(cstr);
     const sfx = global_ctx.audioEngine().createSoundFromFile(
@@ -153,35 +153,25 @@ pub fn update(ctx: jok.Context) !void {
         var snd = &engine.sound.playlist.items[idx];
         if (snd.id == 0) continue;
         const sfx = sounds[snd.id - 0x1000];
-        if (snd.stopped or snd.paused) {
-            if (sfx.isPlaying()) {
-                snd.is_playing = false;
-                try sfx.stop();
-            }
-        } else if (!snd.stopped and !snd.paused and !sfx.isPlaying()) {
-            if (!snd.is_playing) {
-                snd.is_playing = false;
-                sfx.setLooping(false);
-                sfx.setVolume(1.0);
-                try sfx.start();
-            }
+        switch(snd.request) {
+            Sound.PLAY => {
+                // std.debug.print("{}\n", .{snd.id - 0x1000});
+                if (!sfx.isPlaying()) {
+                    sfx.setLooping(snd.loop);
+                    sfx.setVolume(1.0);
+                    try sfx.start();
+                }
+            },
+            Sound.STOP => {
+                if (sfx.isPlaying()) {
+                    try sfx.stop();
+                }
+            },
+            else => {}
         }
+        snd.request = 0;
     }
-    for(0..sound_count) |idx| {
-        const sfx = sounds[idx];
-        var dropped = true;
-        for(engine.sound.playlist.items) |snd| {
-            if (snd.id == 0) continue;
-            if (snd.id - 0x1000 == idx) {
-                dropped = false;
-                break;
-            }
-        }
-        if (dropped and sfx.isPlaying()) {
-            try sfx.stop();
-        }
-    }
-    
+   
     try engine.update(ctx.deltaSeconds() * 0.9);
 
     engine.input_state.resetState();

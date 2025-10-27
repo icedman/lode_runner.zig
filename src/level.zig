@@ -5,6 +5,9 @@ const types = @import("types.zig");
 const anim = @import("anim.zig");
 const Allocator = std.mem.Allocator;
 
+const game = @import("game");
+const Sound = game.sound.Sound;
+
 const Runner = runner.Runner;
 const Enemies = guard.Enemies;
 const Anim = anim.Anim;
@@ -12,6 +15,21 @@ const Tile = types.Tile;
 
 pub const LEVEL_COLUMNS = types.NO_OF_TILES_X;
 pub const LEVEL_ROWS = types.NO_OF_TILES_Y;
+
+var introSfx: Sound = .{};
+var outroSfx: Sound = .{};
+var gameplaySfx: Sound = .{};
+var gameoverSfx: Sound = .{};
+var sounds_loaded = false;
+
+pub fn loadLevelSounds(engine: *game.engine.Engine) game.platform.PlatformError!void {
+    if (sounds_loaded) return;
+    sounds_loaded = true;
+    introSfx = try engine.platform.loadSound("assets/sfx/intro.mp3");
+    outroSfx = try engine.platform.loadSound("assets/sfx/outro.mp3");
+    gameplaySfx = try engine.platform.loadSound("assets/sfx/gameplay.mp3");
+    gameoverSfx = try engine.platform.loadSound("assets/sfx/gameover.mp3");
+}
 
 const LevelFile = struct {
     name: []const u8 = undefined,
@@ -80,6 +98,8 @@ pub const Level = struct {
 
         var enemies = Enemies.instance();
         enemies.reset();
+
+        game.engine.instance().sound.play(introSfx, false);
 
         var split_iter = std.mem.splitSequence(u8, level_file.contents, "~");
         var i: usize = 0;

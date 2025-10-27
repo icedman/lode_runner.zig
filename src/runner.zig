@@ -63,8 +63,11 @@ var ladderSfx: Sound = .{};
 var dieSfx: Sound = .{};
 var goldSfx: Sound = .{};
 var everyGoldSfx: Sound = .{};
+var sounds_loaded = false;
 
 pub fn loadRunnerSounds(engine: *game.engine.Engine) game.platform.PlatformError!void {
+    if (sounds_loaded) return;
+    sounds_loaded = true;
     fallSfx = try engine.platform.loadSound("assets/sfx/fall.mp3");
     digSfx = try engine.platform.loadSound("assets/sfx/dig.mp3");
     stepSfx = try engine.platform.loadSound("assets/sfx/step1.mp3");
@@ -431,7 +434,7 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
     // STOP vs movement finalization
     if (action == Action.STOP) {
         if (runner.action == Action.FALL) {
-            // engine.sound.stop(fallSfx);
+            game.engine.instance().sound.stop(fallSfx);
             // engine.sound.play("down");
         }
         if (runner.action != Action.STOP) {
@@ -448,12 +451,13 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
         // runner.shape = newShape;
         // }
         if (action != runner.action) {
-            // if (runner.action == Action.FALL) {
+            if (runner.action == Action.FALL) {
+                game.engine.instance().sound.stop(fallSfx);
             //     engine.sound.stop(fallSfx);
             //     engine.sound.play("down");
             // } else if (action == Action.FALL) {
             //     engine.sound.play(fallSfx);
-            // }
+            }
             // runner.sprite.play();
         }
         if (action == Action.LEFT or action == Action.RIGHT) runner.lastLeftRight = action;
@@ -472,6 +476,10 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
         game.engine.instance().sound.play(goldSfx, false);
         // engine.sound.play("getGold");
         checkGold();
+
+        if (Level.instance().gold_count == 0) {
+            game.engine.instance().sound.play(everyGoldSfx, false);
+        }
         // if (playMode == PLAY_CLASSIC or playMode == PLAY_AUTO or playMode == PLAY_DEMO) {
         //     drawScore(SCORE_GET_GOLD);
         // } else {
@@ -496,11 +504,11 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
         Action.FALL, Action.FALL_BAR => fallSfx,
         else => Sound{},
     };
-    if (nextSound.id != runner.sound.id) {
-        engine.sound.stop(runner.sound);
+    // if (nextSound.id != runner.sound.id) {
+    //     engine.sound.stop(runner.sound);
         engine.sound.play(nextSound, false);
-        runner.sound = nextSound;
-    }
+        // runner.sound = nextSound;
+    // }
 
     // update animation
     const nextAnim: ?*Anim = switch (runner.action) {

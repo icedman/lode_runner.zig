@@ -57,7 +57,6 @@ fn initLodeRunner(allocator: Allocator) !void {
     anims = try Animations.init(allocator);
     enemies = try Enemies.init(allocator);
     runner = try Runner.init(allocator);
-    level = try Level.init(allocator, "", 0);
 }
 
 fn cleanupLodeRunner() void {
@@ -71,13 +70,8 @@ fn init(self: *Scene) !void {
     const allocator = self.allocator;
 
     initLodeRunner(allocator) catch {};
-
-    const data = try allocator.create(SceneData);
-    if (self.data) |d| {
-        data.* = d.*;
-    }
-
     const engine = game.engine.instance();
+
     tileset = engine.platform.loadImage("assets/images/tileset.png") catch {
         return SceneError.OutOfMemory;
     };
@@ -87,8 +81,18 @@ fn init(self: *Scene) !void {
     runnr.loadRunnerSounds(engine) catch {
         return SceneError.OutOfMemory;
     };
+    lvl.loadLevelSounds(engine) catch {
+        return SceneError.OutOfMemory;
+    };
+
+    const data = try allocator.create(SceneData);
+    if (self.data) |d| {
+        data.* = d.*;
+    }
 
     self.data = data;
+    
+    level = try Level.init(allocator, "", 0);
 }
 
 fn enter(self: *Scene) game.scene.SceneError!void {
