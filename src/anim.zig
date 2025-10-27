@@ -1,4 +1,5 @@
 const std = @import("std");
+const types = @import("types.zig");
 const Allocator = std.mem.Allocator;
 const ArrayList = std.ArrayList;
 
@@ -14,7 +15,7 @@ pub const Anim = struct {
     sequence: []const u8 = "",
 
     // interval
-    length: u8 = 8,
+    length: u8 = (16 / types.scaleDown),
     ticks: u8 = 0,
     speed: u8 = 2,
 

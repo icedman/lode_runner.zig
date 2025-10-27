@@ -73,7 +73,7 @@ pub const Level = struct {
 
     pub fn load(self: *Level) !*Level {
         const level_file = loadLevelFile("original");
-        const level_index: usize = 0; // choose which level to show
+        const level_index: usize = self.level;
 
         var anims = anim.Animations.instance();
         anims.clear();
@@ -91,13 +91,15 @@ pub const Level = struct {
                 var line_iter = std.mem.splitScalar(u8, section, '\n');
                 var row_idx: usize = 0;
                 while (line_iter.next()) |line| {
+                    
                     // skip empty lines (common after split)
-                    // if (line.len > 0)
-                    //     std.debug.print("{s}\n", .{line});
+                    if (row_idx == 0 and line.len == 0) continue;
+                    if (row_idx >= LEVEL_ROWS) break;
+                    
+                    // std.debug.print("{} {s}\n", .{row_idx, line});
 
                     const row_str = line;
                     for (row_str, 0..) |c, col_idx| {
-
                         // reset
                         self.tiles[col_idx][row_idx] = MapTile{};
 
@@ -146,90 +148,6 @@ pub const Level = struct {
                 break;
             }
             i += 1;
-        }
-
-        // if (!found) {
-        //     std.debug.print("Level {} not found.\n", .{level_index});
-        // }
-
-        return self;
-    }
-
-    pub fn loadJSON(self: *Level) !*Level {
-        const data = loadLevelFile("original");
-        const parsed = try std.json.parseFromSlice(std.json.Value, self.allocator, data.contents, .{ .ignore_unknown_fields = true });
-        defer parsed.deinit();
-        const root = parsed.value;
-
-        const level = self.level;
-
-        var anims = anim.Animations.instance();
-        anims.clear();
-
-        var enemies = Enemies.instance();
-        enemies.reset();
-
-        if (root == .object) {
-            var it = root.object.iterator();
-            while (it.next()) |kv| {
-                const k = kv.key_ptr.*;
-                const ki = try std.fmt.parseInt(u16, k, 10);
-                if (ki == level) {
-                    const v = kv.value_ptr.*;
-                    if (v == .array) {
-                        for (v.array.items, 0..) |row, row_idx| {
-                            if (row == .string) {
-                                const row_str = row.string;
-                                for (row_str, 0..) |c, col_idx| {
-
-                                    // reset
-                                    self.tiles[col_idx][row_idx] = MapTile{};
-
-                                    const cc: u8 = switch (c) {
-                                        ' ' => Tile.EMPTY,
-                                        '#' => Tile.BLOCK,
-                                        '@' => Tile.SOLID,
-                                        'H' => Tile.LADDR,
-                                        '-' => Tile.BAR,
-                                        'X' => Tile.TRAP,
-                                        'S' => Tile.HLADR,
-                                        '$' => blk: {
-                                            self.gold_count += 1;
-                                            break :blk Tile.GOLD;
-                                        },
-                                        '0' => blk: {
-                                            // GUARD_T,
-                                            var g = &enemies.guards[enemies.count];
-                                            g.reset(.{
-                                                .x = @intCast(col_idx),
-                                                .y = @intCast(row_idx),
-                                            });
-                                            enemies.count += 1;
-                                            break :blk Tile.EMPTY;
-                                        },
-                                        '&' => blk: {
-                                            // RUNNER_T
-                                            Runner.instance().reset(.{
-                                                .x = @intCast(col_idx),
-                                                .y = @intCast(row_idx),
-                                            });
-                                            break :blk Tile.EMPTY;
-                                        },
-                                        else => Tile.EMPTY, // default/fallback
-                                    };
-
-                                    self.tiles[col_idx][row_idx].c = c;
-                                    self.tiles[col_idx][row_idx].b = c;
-                                    self.tiles[col_idx][row_idx].base = cc;
-                                    self.tiles[col_idx][row_idx].act = cc;
-                                    // std.debug.print("{c}{} ", .{c, cc});
-                                }
-                            }
-                        }
-                    }
-                    break;
-                }
-            }
         }
 
         return self;

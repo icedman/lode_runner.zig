@@ -57,7 +57,7 @@ fn initLodeRunner(allocator: Allocator) !void {
     anims = try Animations.init(allocator);
     enemies = try Enemies.init(allocator);
     runner = try Runner.init(allocator);
-    level = try Level.init(allocator, "", 1);
+    level = try Level.init(allocator, "", 0);
 }
 
 fn cleanupLodeRunner() void {
@@ -82,6 +82,9 @@ fn init(self: *Scene) !void {
         return SceneError.OutOfMemory;
     };
     spritesheet = engine.platform.loadImage("assets/images/characters.png") catch {
+        return SceneError.OutOfMemory;
+    };
+    runnr.loadRunnerSounds(engine) catch {
         return SceneError.OutOfMemory;
     };
 
@@ -115,11 +118,11 @@ fn update(self: *Scene, delta: f32) !void {
     }
     if (engine.input_state.isActionDown("up")) {
         input = Action.UP;
-        runner.lastLeftRight = Action.UP;
+        // runner.lastLeftRight = Action.UP;
     }
     if (engine.input_state.isActionDown("down")) {
         input = Action.DOWN;
-        runner.lastLeftRight = Action.DOWN;
+        // runner.lastLeftRight = Action.DOWN;
     }
 
     anims.update();
@@ -224,7 +227,7 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
         ctx.restore();
 
         try ctx.save();
-        ctx.translate(data.current_offset.x(), data.current_offset.y(), 0);
+        ctx.translate(@floor(data.current_offset.x()), @floor(data.current_offset.y()), 0);
 
         ctx.setColor(.{ .r = 255, .g = 255, .b = 255 });
 

@@ -5,6 +5,7 @@ const lr = @import("lode_runner");
 const Vec3 = za.Vec3;
 const Context = game.context.Context;
 const Image = game.image.Image;
+const Sound = game.sound.Sound;
 const Platform = game.platform.Platform;
 
 const Runner = lr.Runner;
@@ -22,6 +23,7 @@ const physfs = jok.physfs;
 const jok_window_size = jok.config.WindowSize{
     .custom = .{ .width = 800, .height = 600 },
 };
+const zaudio = jok.zaudio;
 
 const Allocator = std.mem.Allocator;
 var batchpool: j2d.BatchPool(64, false) = undefined;
@@ -30,6 +32,9 @@ var global_ctx: jok.Context = undefined;
 var textures: [32]jok.Texture = undefined;
 var texturesInfo: [32]jok.Texture.Info = undefined;
 var texture_count: usize = 0;
+
+var sounds : [32]*zaudio.Sound = undefined; 
+var sound_count: usize = 0;
 
 fn makeNullTerminated(allocator: std.mem.Allocator, s: []const u8) ![:0]u8 {
     var buf = try allocator.alloc(u8, s.len + 1);
@@ -40,8 +45,6 @@ fn makeNullTerminated(allocator: std.mem.Allocator, s: []const u8) ![:0]u8 {
 
 fn image_loader(platform: *Platform, path: []const u8) !Image {
     const allocator = platform.allocator;
-    // const allocator = global_ctx.allocator();
-    // _ = platform;
 
     std.debug.print("loading {s}\n", .{path});
     const cstr = try makeNullTerminated(allocator, path);
@@ -60,6 +63,27 @@ fn image_loader(platform: *Platform, path: []const u8) !Image {
     texturesInfo[texture_count] = info;
     texture_count += 1;
     return img;
+}
+
+fn sound_loader(platform: *Platform, path: []const u8) !Sound{
+    const allocator = platform.allocator;
+
+    std.debug.print("loading {s}\n", .{path});
+    const cstr = try makeNullTerminated(allocator, path);
+    defer allocator.free(cstr);
+    const sfx = global_ctx.audioEngine().createSoundFromFile(
+        cstr,
+        .{},
+    ) catch {
+        std.debug.print("error loading sound {s}\n", .{path});
+        return Sound{};
+    };
+    const snd = Sound{
+        .id = sound_count + 0x1000,
+    };
+    sounds[sound_count] = sfx;
+    sound_count += 1;
+    return snd;
 }
 
 pub fn init(ctx: jok.Context) !void {
@@ -81,6 +105,7 @@ pub fn init(ctx: jok.Context) !void {
 
     var engine = try game.engine.init(allocator, jok_window_size.custom.width, jok_window_size.custom.height);
     engine.platform.image_loader = image_loader;
+    engine.platform.sound_loader = sound_loader;
     const scene = try lr.createGameScene(allocator, "", 0);
     engine.setScene(@ptrCast(scene));
 
@@ -114,7 +139,7 @@ pub fn event(ctx: jok.Context, e: jok.Event) !void {
                 .right => engine.input_state.setState(game.input.Button.INPUT_KEY_RIGHT, pressed),
                 .up => engine.input_state.setState(game.input.Button.INPUT_KEY_UP, pressed),
                 .down => engine.input_state.setState(game.input.Button.INPUT_KEY_DOWN, pressed),
-                else => {},
+    else => {},
             }
         },
         else => {},
@@ -123,7 +148,42 @@ pub fn event(ctx: jok.Context, e: jok.Event) !void {
 
 pub fn update(ctx: jok.Context) !void {
     const engine = game.engine.instance();
+    
+    for(0..engine.sound.playlist.items.len) |idx| {
+        var snd = &engine.sound.playlist.items[idx];
+        if (snd.id == 0) continue;
+        const sfx = sounds[snd.id - 0x1000];
+        if (snd.stopped or snd.paused) {
+            if (sfx.isPlaying()) {
+                snd.is_playing = false;
+                try sfx.stop();
+            }
+        } else if (!snd.stopped and !snd.paused and !sfx.isPlaying()) {
+            if (!snd.is_playing) {
+                snd.is_playing = false;
+                sfx.setLooping(false);
+                sfx.setVolume(1.0);
+                try sfx.start();
+            }
+        }
+    }
+    for(0..sound_count) |idx| {
+        const sfx = sounds[idx];
+        var dropped = true;
+        for(engine.sound.playlist.items) |snd| {
+            if (snd.id == 0) continue;
+            if (snd.id - 0x1000 == idx) {
+                dropped = false;
+                break;
+            }
+        }
+        if (dropped and sfx.isPlaying()) {
+            try sfx.stop();
+        }
+    }
+    
     try engine.update(ctx.deltaSeconds() * 0.9);
+
     engine.input_state.resetState();
 }
 
@@ -205,6 +265,12 @@ pub fn draw(ctx: jok.Context) !void {
 pub fn quit(ctx: jok.Context) void {
     _ = ctx;
     batchpool.deinit();
+    for(0..texture_count) |idx| {
+        textures[idx].destroy();
+    }
+    for(0..sound_count) |idx| {
+        sounds[idx].destroy();
+    }
     if (game.engine.instance().currentScene()) |scene| {
         scene.deinit();
     }

@@ -5,6 +5,9 @@ const anim = @import("anim.zig");
 const grd = @import("guard.zig");
 const Allocator = std.mem.Allocator;
 
+const game = @import("game");
+const Sound = game.sound.Sound;
+
 const Pos = types.Pos;
 const Action = types.Action;
 const State = types.State;
@@ -53,6 +56,24 @@ var fallAnim: ?*Anim = null;
 var digAnim: ?*Anim = null;
 var dieAnim: ?*Anim = null;
 
+var fallSfx: Sound = .{};
+var digSfx: Sound = .{};
+var stepSfx: Sound = .{};
+var ladderSfx: Sound = .{};
+var dieSfx: Sound = .{};
+var goldSfx: Sound = .{};
+var everyGoldSfx: Sound = .{};
+
+pub fn loadRunnerSounds(engine: *game.engine.Engine) game.platform.PlatformError!void {
+    fallSfx = try engine.platform.loadSound("assets/sfx/fall.mp3");
+    digSfx = try engine.platform.loadSound("assets/sfx/dig.mp3");
+    stepSfx = try engine.platform.loadSound("assets/sfx/step1.mp3");
+    ladderSfx = try engine.platform.loadSound("assets/sfx/ladder1.mp3");
+    dieSfx = try engine.platform.loadSound("assets/sfx/death.mp3");
+    goldSfx = try engine.platform.loadSound("assets/sfx/gold.mp3");
+    everyGoldSfx = try engine.platform.loadSound("assets/sfx/everygold.mp3");
+}
+
 pub const Runner = struct {
     allocator: Allocator,
     pos: Pos = .{},
@@ -62,6 +83,7 @@ pub const Runner = struct {
     lastLeftRight: i16 = Action.UNKNOWN,
     facing: i16 = Action.LEFT,
     anim: ?*Anim = null,
+    sound: Sound = .{},
 
     pub fn init(allocator: Allocator) !*Runner {
         const runner = try allocator.create(Runner);
@@ -409,8 +431,8 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
     // STOP vs movement finalization
     if (action == Action.STOP) {
         if (runner.action == Action.FALL) {
-            // soundStop(soundFall);
-            // soundPlay("down");
+            // engine.sound.stop(fallSfx);
+            // engine.sound.play("down");
         }
         if (runner.action != Action.STOP) {
             // runner.sprite.stop();
@@ -427,10 +449,10 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
         // }
         if (action != runner.action) {
             // if (runner.action == Action.FALL) {
-            //     soundStop(soundFall);
-            //     soundPlay("down");
+            //     engine.sound.stop(fallSfx);
+            //     engine.sound.play("down");
             // } else if (action == Action.FALL) {
-            //     soundPlay(soundFall);
+            //     engine.sound.play(fallSfx);
             // }
             // runner.sprite.play();
         }
@@ -447,7 +469,8 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
             (y < maxTileY and map[x][y + 1].base == Tile.LADDR and yOffset < H4)))
     {
         removeGold(x, y);
-        // soundPlay("getGold");
+        game.engine.instance().sound.play(goldSfx, false);
+        // engine.sound.play("getGold");
         checkGold();
         // if (playMode == PLAY_CLASSIC or playMode == PLAY_AUTO or playMode == PLAY_DEMO) {
         //     drawScore(SCORE_GET_GOLD);
@@ -458,6 +481,26 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
 
     // check collision with guard
     checkCollision(x, y);
+
+    // update sound
+    const engine = game.engine.instance();
+    const nextSound: Sound = switch (runner.action) {
+        Action.RIGHT, Action.LEFT => blk: {
+            if (curToken == Tile.BAR) {
+                break :blk stepSfx;
+            }
+            break :blk stepSfx;
+        },
+        Action.DIG_RIGHT, Action.DIG_LEFT => digSfx,
+        Action.UP, Action.DOWN => ladderSfx,
+        Action.FALL, Action.FALL_BAR => fallSfx,
+        else => Sound{},
+    };
+    if (nextSound.id != runner.sound.id) {
+        engine.sound.stop(runner.sound);
+        engine.sound.play(nextSound, false);
+        runner.sound = nextSound;
+    }
 
     // update animation
     const nextAnim: ?*Anim = switch (runner.action) {
@@ -658,4 +701,5 @@ pub fn setRunnerDead() void {
     _ = deadAnim;
     runner.anim = dieAnim;
     dieAnim.?.current_frame = 0;
+    game.engine.instance().sound.play(dieSfx, false);
 }
