@@ -7,6 +7,7 @@ pub const lvl = @import("level.zig");
 pub const grd = @import("guard.zig");
 pub const runnr = @import("runner.zig");
 pub const scene_game = @import("scene_game.zig");
+pub const state = @import("state.zig");
 pub const anim = @import("anim.zig");
 
 pub const Level = lvl.Level;
@@ -26,6 +27,7 @@ pub const Image = game.image.Image;
 pub const ImageRect = game.image.ImageRect;
 pub const SceneError = game.scene.SceneError;
 
+var game_state: *state.GameState = undefined;
 var level: *Level = undefined;
 var enemies: *Enemies = undefined;
 var runner: *Runner = undefined;
@@ -37,6 +39,7 @@ const Vec3 = za.Vec3;
 const Allocator = std.mem.Allocator;
 const ArrayList = std.ArrayList;
 
+const STARTUP_WAIT_FRAMES = 12;
 const WIN_WAIT_FRAMES = 12;
 
 const SceneData = struct {
@@ -54,6 +57,7 @@ var tileset: Image = undefined;
 var spritesheet: Image = undefined;
 
 fn initLodeRunner(allocator: Allocator) !void {
+    game_state = state.GameState.instance();
     anims = try Animations.init(allocator);
     enemies = try Enemies.init(allocator);
     runner = try Runner.init(allocator);
@@ -99,10 +103,22 @@ fn enter(self: *Scene) game.scene.SceneError!void {
     _ = self;
 }
 
+fn pauseCompelete(self: *anim.Anim) void {
+    _ = self;
+}
+
 fn update(self: *Scene, delta: f32) !void {
     const engine = game.engine.instance();
-
     _ = delta;
+
+    anims.update();
+    
+    // process state
+    switch(game_state.state) {
+        state.GameState.WAIT => {
+        },
+        else =>{}
+    }
 
     var input: i16 = runner.lastLeftRight; //  Action.UNKNOWN;
     runner.lastLeftRight = Action.UNKNOWN;
@@ -129,7 +145,6 @@ fn update(self: *Scene, delta: f32) !void {
         // runner.lastLeftRight = Action.DOWN;
     }
 
-    anims.update();
 
     if (runner.action == Action.DEAD) {
         // we're dead.. wait for respawn
@@ -140,16 +155,11 @@ fn update(self: *Scene, delta: f32) !void {
         // win?
         const lv = Level.instance();
         const gold_complete = lv.gold_count == 0;
-        // if (gold_complete) {
-        //     runner.action = Action.DEAD;
-        //     const ans = anim.Animations.instance();
-        //     _ = ans.addAnimation(WIN_WAIT_FRAMES, winAnimComplete);
-        //     return;
-        // }
         if (gold_complete and runner.pos.y == 0 and runner.pos.yOffset == 0) {
             runner.action = Action.DEAD;
             const ans = anim.Animations.instance();
             _ = ans.addAnimation(WIN_WAIT_FRAMES, winAnimComplete);
+            // lvl.playSoundOutro();
             return;
         }
     }
@@ -188,8 +198,12 @@ fn update(self: *Scene, delta: f32) !void {
         data.virtual_offset = Vec3.new(virtual_x, virtual_y, 0);
         data.map_offset = Vec3.new(map_x, map_y, 0);
         if (level.first_render) {
+            // todo implement a proper game state
             data.current_offset = data.virtual_offset.add(data.map_offset);
             level.first_render = false;
+            const ans = anim.Animations.instance();
+            _ = ans.addAnimation(STARTUP_WAIT_FRAMES, pauseCompelete);
+            lvl.playSoundIntro();
         } else {
             data.current_offset = data.current_offset.lerp(data.virtual_offset.add(data.map_offset), 0.1);
         }

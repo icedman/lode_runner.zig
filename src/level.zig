@@ -99,8 +99,6 @@ pub const Level = struct {
         var enemies = Enemies.instance();
         enemies.reset();
 
-        game.engine.instance().sound.play(introSfx, false);
-
         var split_iter = std.mem.splitSequence(u8, level_file.contents, "~");
         var i: usize = 0;
         var found = false;
@@ -170,6 +168,7 @@ pub const Level = struct {
             i += 1;
         }
 
+        self.first_render = true;
         return self;
     }
 
@@ -227,3 +226,25 @@ pub fn checkGold() void {
 
     // std.debug.print("{}\n", .{gold_count});
 }
+
+pub fn playSoundIntro() void {
+    game.engine.instance().sound.stop(gameplaySfx);
+    game.engine.instance().sound.play(introSfx, false);
+}
+
+pub fn playSoundOutro() void {
+    game.engine.instance().sound.play(outroSfx, false);
+    game.engine.instance().sound.stop(gameplaySfx);
+}
+
+pub fn playSoundGamePlay() void {
+    game.engine.instance().sound.play(gameplaySfx, true);
+}
+
+pub fn playSoundGameOver() void {
+    game.engine.instance().sound.stop(gameplaySfx);
+    game.engine.instance().sound.play(gameoverSfx, false);
+}
+
+
+

@@ -140,9 +140,13 @@ pub const Animations = struct {
     }
 
     pub fn update(self: *Animations) void {
+        var active: usize = 0;
         for (0..self.anims.len) |idx| {
+            if (!self.anims[idx].active) continue;
             self.anims[idx].update();
+            active += 1;
         }
+        // std.debug.print("{}\n", .{active});
     }
 
     pub fn clear(self: *Animations) void {
