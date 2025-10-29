@@ -35,6 +35,7 @@ pub fn loadLevelSounds(engine: *game.engine.Engine) game.platform.PlatformError!
 
 const LevelFile = struct {
     name: []const u8 = undefined,
+    title: []const u8 = undefined,
     contents: []const u8 = undefined,
     levels: u16 = 0,
 };
@@ -42,6 +43,7 @@ const LevelFile = struct {
 pub const level_files: [1]LevelFile = [_]LevelFile{
     .{
         .name = "original",
+        .title = "Original Levels",
         .contents = @embedFile("levels/original.txt"),
         .levels = 150,
     },
@@ -60,6 +62,10 @@ pub fn loadLevelFile(name: []const u8) *const LevelFile {
         }
     }
     unreachable;
+}
+
+pub fn loadLevelFileByIndex(index: usize) *const LevelFile {
+    return &level_files[index];
 }
 
 pub const MapTile = struct {
@@ -99,7 +105,11 @@ pub const Level = struct {
     }
 
     pub fn load(self: *Level) !*Level {
-        const level_file = loadLevelFile("original");
+        const level_file = loadLevelFileByIndex(0);
+
+        if (self.level >= level_file.levels) {
+            self.level = 0;
+        }
         const level_index: usize = self.level;
 
         var anims = anim.Animations.instance();
