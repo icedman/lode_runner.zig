@@ -35,6 +35,7 @@ var texture_count: usize = 0;
 
 var sounds: [32]*zaudio.Sound = undefined;
 var sound_count: usize = 0;
+var font: game.font.Font = .{};
 
 fn makeNullTerminated(allocator: std.mem.Allocator, s: []const u8) ![:0]u8 {
     var buf = try allocator.alloc(u8, s.len + 1);
@@ -106,8 +107,15 @@ pub fn init(ctx: jok.Context) !void {
     var engine = try game.engine.init(allocator, jok_window_size.custom.width, jok_window_size.custom.height);
     engine.platform.image_loader = image_loader;
     engine.platform.sound_loader = sound_loader;
-    const scene = try lr.createGameScene(allocator, "", 0);
+    // const scene = try lr.createGameScene(allocator, "", 0);
+    const scene = try lr.createMenuScene(allocator);
     engine.setScene(@ptrCast(scene));
+
+    const fontImage = engine.platform.loadImage("assets/fonts/font.png") catch {
+        return error.OutOfMemory;
+    };
+    font = try game.font.Font.init(allocator, fontImage, 16, 16);
+    engine.context.setFont(font);
 
     try engine.input_state.defineAction("dig_right", game.input.Button.INPUT_KEY_S);
     try engine.input_state.defineAction("dig_left", game.input.Button.INPUT_KEY_A);
@@ -191,6 +199,7 @@ pub fn draw(ctx: jok.Context) !void {
     try engine.draw();
 
     const renderer = &engine.renderer;
+    renderer.drawText(&engine.context, Vec3.new(20, 20, 0), "hello world", 1);
 
     for (renderer.render_list.commands.items) |cmd| {
         // std.debug.print("l {any} - {any}\n", .{cmd.type, cmd.color});

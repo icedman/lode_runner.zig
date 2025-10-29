@@ -3,6 +3,7 @@ pub const level = @import("level.zig");
 pub const guard = @import("guard.zig");
 pub const runner = @import("runner.zig");
 pub const scene_game = @import("scene_game.zig");
+pub const scene_menu = @import("scene_menu.zig");
 pub const anim = @import("anim.zig");
 pub const state = @import("state.zig");
 
@@ -23,3 +24,4 @@ pub const randFloat = types.randFloat;
 pub const randInt = types.randInt;
 
 pub const createGameScene = scene_game.createScene;
+pub const createMenuScene = scene_menu.createScene;

@@ -30,7 +30,7 @@ const W4 = types.W4;
 
 const REBORN_FRAMES = 32;
 const CLIMB_OUT_FRAMES = 8;
-const CLIMB_WAIT_FRAMES = 16;
+const CLIMB_WAIT_FRAMES = 32;
 
 const setRunnerDead = runr.setRunnerDead;
 const checkGold = level.checkGold;
@@ -538,7 +538,7 @@ pub fn guardMoveStep(id: usize, act: i16) void {
             break :blk walkAnim;
         },
         Action.UP, Action.DOWN => climbAnim,
-        Action.FALL, Action.FALL_BAR => fallAnim,
+        Action.IN_HOLE, Action.FALL, Action.FALL_BAR => fallAnim,
         else => blk: {
             if (curToken == Tile.BAR) {
                 hangAnim.?.ticks = 0;

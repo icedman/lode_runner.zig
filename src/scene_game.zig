@@ -42,7 +42,7 @@ const ArrayList = std.ArrayList;
 const STARTUP_WAIT_FRAMES = 12;
 const WIN_WAIT_FRAMES = 64;
 const DIE_WAIT_FRAMES = 16;
-const WIN_WAIT_SECONDS= 15;
+const WIN_WAIT_SECONDS = 15;
 
 const SceneData = struct {
     id: usize = 0,
@@ -57,6 +57,7 @@ const SceneData = struct {
 pub const Scene = game.scene.Scene(SceneData);
 var tileset: Image = undefined;
 var spritesheet: Image = undefined;
+var sheets_loaded: bool = false;
 
 fn initLodeRunner(allocator: Allocator) !void {
     game_state = state.GameState.instance();
@@ -78,12 +79,16 @@ fn init(self: *Scene) !void {
     initLodeRunner(allocator) catch {};
     const engine = game.engine.instance();
 
-    tileset = engine.platform.loadImage("assets/images/tileset.png") catch {
-        return SceneError.OutOfMemory;
-    };
-    spritesheet = engine.platform.loadImage("assets/images/characters.png") catch {
-        return SceneError.OutOfMemory;
-    };
+    if (!sheets_loaded) {
+        tileset = engine.platform.loadImage("assets/images/tileset.png") catch {
+            return SceneError.OutOfMemory;
+        };
+        spritesheet = engine.platform.loadImage("assets/images/characters.png") catch {
+            return SceneError.OutOfMemory;
+        };
+        sheets_loaded = true;
+    }
+
     runnr.loadRunnerSounds(engine) catch {
         return SceneError.OutOfMemory;
     };
@@ -128,7 +133,8 @@ fn update(self: *Scene, delta: f32) !void {
         },
         GameState.WAIT_NEXT => {
             if (engine.input_state.wasActionPressed("dig_left") or
-                    engine.input_state.wasActionPressed("dig_right")) {
+                engine.input_state.wasActionPressed("dig_right"))
+            {
                 anim.Animations.instance().clear();
                 var a = anim.Anim{};
                 winAnimComplete(&a);
@@ -158,11 +164,11 @@ fn update(self: *Scene, delta: f32) !void {
             game_state.state = GameState.START_GAME;
             return;
         },
-        else=> {},
+        else => {},
     }
 
-    // var input: i16 = runner.lastLeftRight;
-    var input: i16 = Action.UNKNOWN;
+    var input: i16 = runner.lastLeftRight;
+    // var input: i16 = Action.UNKNOWN;
     runner.lastLeftRight = Action.UNKNOWN;
     if (engine.input_state.isActionDown("left")) {
         input = Action.LEFT;
@@ -196,9 +202,7 @@ fn update(self: *Scene, delta: f32) !void {
         // win?
         const lv = Level.instance();
         const gold_complete = lv.gold_count == 0;
-        // const gold_complete = lv.gold_count == 5;
-        // if (gold_complete) {
-            if (gold_complete and runner.pos.y == 0 and runner.pos.yOffset == 0 and runner.in_ladder) {
+        if (gold_complete and runner.pos.y == 0 and runner.pos.yOffset == 0 and runner.in_ladder) {
             runner.action = Action.DEAD;
             game_state.state = GameState.WAIT_NEXT;
             const ans = anim.Animations.instance();
@@ -286,11 +290,11 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
     const TW = types.tileWidth;
 
     if (self.data) |data| {
-        try ctx.save();
-        ctx.translate(data.virtual_offset.x(), data.virtual_offset.y(), 0);
-        ctx.setColor(.{ .r = 255, .g = 255, .b = 255 });
-        renderer.drawRectangle(ctx, Vec3.new(0, 0, 0), Vec3.new(400, 240, 0));
-        ctx.restore();
+        // try ctx.save();
+        // ctx.translate(data.virtual_offset.x(), data.virtual_offset.y(), 0);
+        // ctx.setColor(.{ .r = 255, .g = 255, .b = 255 });
+        // renderer.drawRectangle(ctx, Vec3.new(0, 0, 0), Vec3.new(400, 240, 0));
+        // ctx.restore();
 
         try ctx.save();
         ctx.translate(@floor(data.current_offset.x()), @floor(data.current_offset.y()), 0);

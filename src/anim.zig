@@ -15,7 +15,7 @@ pub const Anim = struct {
     sequence: []const u8 = "",
 
     // interval
-    length: u8 = (16 / types.scaleDown),
+    length: u8 = 8,
     ticks: u8 = 0,
     speed: u8 = 2,
 
@@ -59,7 +59,7 @@ pub const Anim = struct {
 
         if (self.ticks >= self.length) {
             self.ticks -= self.length;
-            self.ticks_seconds = @floatFromInt(self.ticks); 
+            self.ticks_seconds = @floatFromInt(self.ticks);
             self.current_frame += 1;
             if (self.on_animate) |cb| {
                 cb(self);

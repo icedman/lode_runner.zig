@@ -515,7 +515,7 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
 
     // if (nextSound.id != runner.sound.id) {
     //     engine.sound.stop(runner.sound);
-  
+
     // switch(runner.action) {
     //     Action.RIGHT, Action.LEFT, Action.UP, Action.DOWN => {},
     //     else => {
@@ -528,9 +528,9 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
     //     snd_skip = 0;
     // }
     // snd_skip += 1;
-    
+
     engine.sound.play(nextSound, false);
-    
+
     // runner.sound = nextSound;
     // }
 
@@ -540,7 +540,7 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
             if (curToken == Tile.BAR) {
                 break :blk hangAnim;
             }
-break :blk walkAnim;
+            break :blk walkAnim;
         },
         Action.DIG_RIGHT, Action.DIG_LEFT => digAnim,
         Action.UP, Action.DOWN => climbAnim,

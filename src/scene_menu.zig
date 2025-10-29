@@ -8,8 +8,6 @@ const ArrayList = std.ArrayList;
 
 const SceneData = struct {
     id: usize = 0,
-    path: []const u8 = "",
-    level: u16 = 0,
 };
 
 pub const Scene = game.scene.Scene(SceneData);
@@ -52,7 +50,7 @@ pub const SceneVTable: Scene.SceneVTable = .{
     .cleanup = &cleanup,
 };
 
-pub fn createScene(allocator: Allocator, path: []const u8, level: u16) !*Scene {
-    const sd: SceneData = .{ .path = path, .level = level };
+pub fn createScene(allocator: Allocator) !*Scene {
+    const sd: SceneData = .{};
     return try Scene.init(allocator, @constCast(&sd), @ptrCast(&SceneVTable));
 }
