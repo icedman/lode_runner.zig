@@ -33,7 +33,7 @@ var textures: [32]jok.Texture = undefined;
 var texturesInfo: [32]jok.Texture.Info = undefined;
 var texture_count: usize = 0;
 
-var sounds : [32]*zaudio.Sound = undefined; 
+var sounds: [32]*zaudio.Sound = undefined;
 var sound_count: usize = 0;
 
 fn makeNullTerminated(allocator: std.mem.Allocator, s: []const u8) ![:0]u8 {
@@ -46,7 +46,7 @@ fn makeNullTerminated(allocator: std.mem.Allocator, s: []const u8) ![:0]u8 {
 fn image_loader(platform: *Platform, path: []const u8) !Image {
     const allocator = platform.allocator;
 
-    std.debug.print("loading image#{} {s}\n", .{texture_count, path});
+    std.debug.print("loading image#{} {s}\n", .{ texture_count, path });
     const cstr = try makeNullTerminated(allocator, path);
     defer allocator.free(cstr);
     const tx = global_ctx.renderer().createTextureFromFile(allocator, cstr, .static, false) catch |err| {
@@ -65,10 +65,10 @@ fn image_loader(platform: *Platform, path: []const u8) !Image {
     return img;
 }
 
-fn sound_loader(platform: *Platform, path: []const u8) !Sound{
+fn sound_loader(platform: *Platform, path: []const u8) !Sound {
     const allocator = platform.allocator;
 
-    std.debug.print("loading sound#{} {s}\n", .{sound_count, path});
+    std.debug.print("loading sound#{} {s}\n", .{ sound_count, path });
     const cstr = try makeNullTerminated(allocator, path);
     defer allocator.free(cstr);
     const sfx = global_ctx.audioEngine().createSoundFromFile(
@@ -139,7 +139,7 @@ pub fn event(ctx: jok.Context, e: jok.Event) !void {
                 .right => engine.input_state.setState(game.input.Button.INPUT_KEY_RIGHT, pressed),
                 .up => engine.input_state.setState(game.input.Button.INPUT_KEY_UP, pressed),
                 .down => engine.input_state.setState(game.input.Button.INPUT_KEY_DOWN, pressed),
-    else => {},
+                else => {},
             }
         },
         else => {},
@@ -148,14 +148,14 @@ pub fn event(ctx: jok.Context, e: jok.Event) !void {
 
 pub fn update(ctx: jok.Context) !void {
     const engine = game.engine.instance();
-    
-    for(0..engine.sound.playlist.items.len) |idx| {
+
+    for (0..engine.sound.playlist.items.len) |idx| {
         var snd = &engine.sound.playlist.items[idx];
         if (snd.id == 0) continue;
         const sfx = sounds[snd.id - 0x1000];
-        switch(snd.request) {
+        // std.debug.print("{} {}\n", .{snd.id - 0x1000, snd.request});
+        switch (snd.request) {
             Sound.PLAY => {
-                // std.debug.print("{}\n", .{snd.id - 0x1000});
                 if (!sfx.isPlaying()) {
                     sfx.setLooping(snd.loop);
                     sfx.setVolume(1.0);
@@ -164,15 +164,16 @@ pub fn update(ctx: jok.Context) !void {
             },
             Sound.STOP => {
                 if (sfx.isPlaying()) {
+                    try sfx.seekToPcmFrame(0);
                     try sfx.stop();
                 }
             },
-            else => {}
+            else => {},
         }
-        snd.request = 0;
+        snd.request = 0; // PURGE
     }
-   
-    try engine.update(ctx.deltaSeconds() * 0.9);
+
+    try engine.update(ctx.deltaSeconds());
 
     engine.input_state.resetState();
 }
@@ -255,10 +256,10 @@ pub fn draw(ctx: jok.Context) !void {
 pub fn quit(ctx: jok.Context) void {
     _ = ctx;
     batchpool.deinit();
-    for(0..texture_count) |idx| {
+    for (0..texture_count) |idx| {
         textures[idx].destroy();
     }
-    for(0..sound_count) |idx| {
+    for (0..sound_count) |idx| {
         sounds[idx].destroy();
     }
     if (game.engine.instance().currentScene()) |scene| {

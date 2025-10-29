@@ -20,6 +20,7 @@ var introSfx: Sound = .{};
 var outroSfx: Sound = .{};
 var gameplaySfx: Sound = .{};
 var gameoverSfx: Sound = .{};
+var dieSfx: Sound = .{};
 var sounds_loaded = false;
 
 pub fn loadLevelSounds(engine: *game.engine.Engine) game.platform.PlatformError!void {
@@ -29,18 +30,26 @@ pub fn loadLevelSounds(engine: *game.engine.Engine) game.platform.PlatformError!
     outroSfx = try engine.platform.loadSound("assets/sfx/outro.mp3");
     gameplaySfx = try engine.platform.loadSound("assets/sfx/gameplay.mp3");
     gameoverSfx = try engine.platform.loadSound("assets/sfx/gameover.mp3");
+    dieSfx = try engine.platform.loadSound("assets/sfx/death.mp3");
 }
 
 const LevelFile = struct {
     name: []const u8 = undefined,
     contents: []const u8 = undefined,
+    levels: u16 = 0,
 };
 
 pub const level_files: [1]LevelFile = [_]LevelFile{
     .{
         .name = "original",
         .contents = @embedFile("levels/original.txt"),
+        .levels = 150,
     },
+    // .{
+    //     .name = "original",
+    //     .contents = @embedFile("levels/original.txt"),
+    //     .levels = 150,
+    // },
 };
 
 pub fn loadLevelFile(name: []const u8) *const LevelFile {
@@ -109,11 +118,11 @@ pub const Level = struct {
                 var line_iter = std.mem.splitScalar(u8, section, '\n');
                 var row_idx: usize = 0;
                 while (line_iter.next()) |line| {
-                    
+
                     // skip empty lines (common after split)
                     if (row_idx == 0 and line.len == 0) continue;
                     if (row_idx >= LEVEL_ROWS) break;
-                    
+
                     // std.debug.print("{} {s}\n", .{row_idx, line});
 
                     const row_str = line;
@@ -172,9 +181,9 @@ pub const Level = struct {
         return self;
     }
 
-    pub fn loadNext(self: *Level) !*Level {
+    pub fn setNext(self: *Level) !*Level {
         self.level += 1;
-        return self.load();
+        return self;
     }
 
     pub fn deinit(self: *Level) void {
@@ -228,12 +237,14 @@ pub fn checkGold() void {
 }
 
 pub fn playSoundIntro() void {
+    game.engine.instance().sound.stop(outroSfx);
     game.engine.instance().sound.stop(gameplaySfx);
     game.engine.instance().sound.play(introSfx, false);
 }
 
 pub fn playSoundOutro() void {
     game.engine.instance().sound.play(outroSfx, false);
+    game.engine.instance().sound.stop(introSfx);
     game.engine.instance().sound.stop(gameplaySfx);
 }
 
@@ -246,5 +257,8 @@ pub fn playSoundGameOver() void {
     game.engine.instance().sound.play(gameoverSfx, false);
 }
 
-
-
+pub fn playSoundDie() void {
+    game.engine.instance().sound.stop(introSfx);
+    game.engine.instance().sound.stop(gameplaySfx);
+    game.engine.instance().sound.play(dieSfx, false);
+}

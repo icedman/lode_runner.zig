@@ -2,30 +2,30 @@ const std = @import("std");
 pub const game = @import("game");
 pub const za = @import("za");
 
-pub const types = @import("types.zig");
-pub const lvl = @import("level.zig");
-pub const grd = @import("guard.zig");
-pub const runnr = @import("runner.zig");
-pub const scene_game = @import("scene_game.zig");
-pub const state = @import("state.zig");
-pub const anim = @import("anim.zig");
+const types = @import("types.zig");
+const lvl = @import("level.zig");
+const grd = @import("guard.zig");
+const runnr = @import("runner.zig");
+const scene_game = @import("scene_game.zig");
+const state = @import("state.zig");
+const anim = @import("anim.zig");
 
-pub const Level = lvl.Level;
-pub const Runner = runnr.Runner;
-pub const Guard = grd.Guard;
-pub const Enemies = grd.Enemies;
-pub const Animations = anim.Animations;
-pub const Action = types.Action;
-pub const Tile = types.Tile;
-pub const State = types.Tile;
-pub const getHoleAt = runnr.getHoleAt;
-pub const getGuardAt = grd.getGuardAt;
+const Level = lvl.Level;
+const Runner = runnr.Runner;
+const Guard = grd.Guard;
+const Enemies = grd.Enemies;
+const Animations = anim.Animations;
+const Action = types.Action;
+const Tile = types.Tile;
+const GameState = state.GameState;
+const getHoleAt = runnr.getHoleAt;
+const getGuardAt = grd.getGuardAt;
 
-pub const randInt = types.randInt;
+const randInt = types.randInt;
 
-pub const Image = game.image.Image;
-pub const ImageRect = game.image.ImageRect;
-pub const SceneError = game.scene.SceneError;
+const Image = game.image.Image;
+const ImageRect = game.image.ImageRect;
+const SceneError = game.scene.SceneError;
 
 var game_state: *state.GameState = undefined;
 var level: *Level = undefined;
@@ -40,7 +40,9 @@ const Allocator = std.mem.Allocator;
 const ArrayList = std.ArrayList;
 
 const STARTUP_WAIT_FRAMES = 12;
-const WIN_WAIT_FRAMES = 12;
+const WIN_WAIT_FRAMES = 64;
+const DIE_WAIT_FRAMES = 16;
+const WIN_WAIT_SECONDS= 15;
 
 const SceneData = struct {
     id: usize = 0,
@@ -95,32 +97,72 @@ fn init(self: *Scene) !void {
     }
 
     self.data = data;
-    
+
     level = try Level.init(allocator, "", 0);
 }
 
 fn enter(self: *Scene) game.scene.SceneError!void {
     _ = self;
+    game_state.newGame();
 }
 
-fn pauseCompelete(self: *anim.Anim) void {
+fn startPlaying(self: *anim.Anim) void {
     _ = self;
+    game_state.state = GameState.PLAYING;
+}
+
+fn restartAfterDying(self: *anim.Anim) void {
+    _ = self;
+    game_state.state = GameState.START_LEVEL;
 }
 
 fn update(self: *Scene, delta: f32) !void {
     const engine = game.engine.instance();
-    _ = delta;
 
-    anims.update();
-    
+    anims.update(delta);
+
     // process state
-    switch(game_state.state) {
-        state.GameState.WAIT => {
+    switch (game_state.state) {
+        GameState.WAIT => {
+            return;
         },
-        else =>{}
+        GameState.WAIT_NEXT => {
+            if (engine.input_state.wasActionPressed("dig_left") or
+                    engine.input_state.wasActionPressed("dig_right")) {
+                anim.Animations.instance().clear();
+                var a = anim.Anim{};
+                winAnimComplete(&a);
+            }
+            return;
+        },
+        GameState.START_GAME => {
+            // reset lives.. etc..
+            game_state.state = GameState.START_LEVEL;
+            updateCamera(self);
+            return;
+        },
+        GameState.START_LEVEL => {
+            _ = try level.load();
+            updateCamera(self);
+            game_state.state = GameState.WAIT;
+            const ans = anim.Animations.instance();
+            _ = ans.addAnimation(STARTUP_WAIT_FRAMES, startPlaying);
+            lvl.playSoundIntro();
+            return;
+        },
+        GameState.PLAYING => {
+            // enemies.count = 0;
+            // ...
+        },
+        GameState.PLAYING_DIED => {
+            game_state.state = GameState.START_GAME;
+            return;
+        },
+        else=> {},
     }
 
-    var input: i16 = runner.lastLeftRight; //  Action.UNKNOWN;
+    // var input: i16 = runner.lastLeftRight;
+    var input: i16 = Action.UNKNOWN;
     runner.lastLeftRight = Action.UNKNOWN;
     if (engine.input_state.isActionDown("left")) {
         input = Action.LEFT;
@@ -145,7 +187,6 @@ fn update(self: *Scene, delta: f32) !void {
         // runner.lastLeftRight = Action.DOWN;
     }
 
-
     if (runner.action == Action.DEAD) {
         // we're dead.. wait for respawn
         return;
@@ -155,17 +196,26 @@ fn update(self: *Scene, delta: f32) !void {
         // win?
         const lv = Level.instance();
         const gold_complete = lv.gold_count == 0;
-        if (gold_complete and runner.pos.y == 0 and runner.pos.yOffset == 0) {
+        // const gold_complete = lv.gold_count == 5;
+        // if (gold_complete) {
+            if (gold_complete and runner.pos.y == 0 and runner.pos.yOffset == 0 and runner.in_ladder) {
             runner.action = Action.DEAD;
+            game_state.state = GameState.WAIT_NEXT;
             const ans = anim.Animations.instance();
-            _ = ans.addAnimation(WIN_WAIT_FRAMES, winAnimComplete);
-            // lvl.playSoundOutro();
+            _ = ans.addAnimation(WIN_WAIT_SECONDS, winAnimComplete).?.inSeconds();
+            lvl.playSoundOutro();
             return;
         }
     }
 
     runnr.moveRunner(input);
     grd.moveGuard();
+
+    updateCamera(self);
+}
+
+fn updateCamera(self: *Scene) void {
+    const engine = game.engine.instance();
 
     // camera
     const renderer = &engine.renderer;
@@ -201,9 +251,6 @@ fn update(self: *Scene, delta: f32) !void {
             // todo implement a proper game state
             data.current_offset = data.virtual_offset.add(data.map_offset);
             level.first_render = false;
-            const ans = anim.Animations.instance();
-            _ = ans.addAnimation(STARTUP_WAIT_FRAMES, pauseCompelete);
-            lvl.playSoundIntro();
         } else {
             data.current_offset = data.current_offset.lerp(data.virtual_offset.add(data.map_offset), 0.1);
         }
@@ -213,7 +260,8 @@ fn update(self: *Scene, delta: f32) !void {
 fn winAnimComplete(self: *anim.Anim) void {
     _ = self;
     const lv = Level.instance();
-    _ = lv.loadNext() catch {};
+    _ = lv.setNext() catch {};
+    game_state.state = GameState.START_LEVEL;
 }
 
 fn toSpriteIndex(base: i16) usize {

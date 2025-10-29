@@ -3,6 +3,7 @@ const types = @import("types.zig");
 const level = @import("level.zig");
 const anim = @import("anim.zig");
 const grd = @import("guard.zig");
+const state = @import("state.zig");
 const Allocator = std.mem.Allocator;
 
 const game = @import("game");
@@ -12,6 +13,7 @@ const Pos = types.Pos;
 const Action = types.Action;
 const State = types.State;
 const Tile = types.Tile;
+const GameState = state.GameState;
 const Level = level.Level;
 const Hole = types.Hole;
 const Anim = anim.Anim;
@@ -33,8 +35,8 @@ var holes: [16]Hole = [_]Hole{Hole{}} ** 16;
 var hole_idx: usize = 0;
 
 const DIG_FRAMES = 8;
-const FILL_FRAMES = 32;
-const DIE_FRAMES = 16;
+const FILL_FRAMES = 40;
+const DIE_FRAMES = 24;
 
 const DIG_SEQUENCE = [_]u8{ 11, 22, 33, 44, 55 };
 const FILL_SEQUENCE = [_]u8{
@@ -60,7 +62,6 @@ var fallSfx: Sound = .{};
 var digSfx: Sound = .{};
 var stepSfx: Sound = .{};
 var ladderSfx: Sound = .{};
-var dieSfx: Sound = .{};
 var goldSfx: Sound = .{};
 var everyGoldSfx: Sound = .{};
 var sounds_loaded = false;
@@ -72,7 +73,6 @@ pub fn loadRunnerSounds(engine: *game.engine.Engine) game.platform.PlatformError
     digSfx = try engine.platform.loadSound("assets/sfx/dig.mp3");
     stepSfx = try engine.platform.loadSound("assets/sfx/step1.mp3");
     ladderSfx = try engine.platform.loadSound("assets/sfx/ladder1.mp3");
-    dieSfx = try engine.platform.loadSound("assets/sfx/death.mp3");
     goldSfx = try engine.platform.loadSound("assets/sfx/gold.mp3");
     everyGoldSfx = try engine.platform.loadSound("assets/sfx/everygold.mp3");
 }
@@ -87,6 +87,7 @@ pub const Runner = struct {
     facing: i16 = Action.LEFT,
     anim: ?*Anim = null,
     sound: Sound = .{},
+    in_ladder: bool = false,
 
     pub fn init(allocator: Allocator) !*Runner {
         const runner = try allocator.create(Runner);
@@ -182,6 +183,8 @@ pub fn moveRunner(keyAction: i16) void {
 
     // std.debug.print("{}\n", .{curToken});
 
+    runner.in_ladder = (curToken == Tile.LADDR);
+
     // Ladder or bar (and on bar only when yOffset == 0)
     if (curToken == Tile.LADDR or (curToken == Tile.BAR and yOffset == 0)) {
         curState = 1; // STATE_OK_TO_MOVE -> replace with your constant if available
@@ -255,6 +258,8 @@ pub fn moveRunner(keyAction: i16) void {
 
     runnerMoveStep(moveStep, stayCurrPos);
 }
+
+// var snd_skip: usize = 0;
 
 // ---------------------------------------------------------------------------
 // runnerMoveStep
@@ -453,10 +458,10 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
         if (action != runner.action) {
             if (runner.action == Action.FALL) {
                 game.engine.instance().sound.stop(fallSfx);
-            //     engine.sound.stop(fallSfx);
-            //     engine.sound.play("down");
-            // } else if (action == Action.FALL) {
-            //     engine.sound.play(fallSfx);
+                //     engine.sound.stop(fallSfx);
+                //     engine.sound.play("down");
+                // } else if (action == Action.FALL) {
+                //     engine.sound.play(fallSfx);
             }
             // runner.sprite.play();
         }
@@ -504,10 +509,26 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
         Action.FALL, Action.FALL_BAR => fallSfx,
         else => Sound{},
     };
+
     // if (nextSound.id != runner.sound.id) {
     //     engine.sound.stop(runner.sound);
-        engine.sound.play(nextSound, false);
-        // runner.sound = nextSound;
+  
+    // switch(runner.action) {
+    //     Action.RIGHT, Action.LEFT, Action.UP, Action.DOWN => {},
+    //     else => {
+    //         snd_skip = 8;
+    //     }
+    // }
+    //
+    // if (snd_skip == 8) {
+    //     engine.sound.play(nextSound, false);
+    //     snd_skip = 0;
+    // }
+    // snd_skip += 1;
+    
+    engine.sound.play(nextSound, false);
+    
+    // runner.sound = nextSound;
     // }
 
     // update animation
@@ -516,7 +537,7 @@ pub fn runnerMoveStep(action: i16, stayCurrPos: bool) void {
             if (curToken == Tile.BAR) {
                 break :blk hangAnim;
             }
-            break :blk walkAnim;
+break :blk walkAnim;
         },
         Action.DIG_RIGHT, Action.DIG_LEFT => digAnim,
         Action.UP, Action.DOWN => climbAnim,
@@ -699,7 +720,7 @@ pub fn getHoleAt(x: u16, y: u16) ?*Hole {
 
 fn dieAnimComplete(self: *Anim) void {
     _ = self;
-    _ = Level.instance().load() catch {};
+    GameState.instance().state = GameState.PLAYING_DIED;
 }
 
 pub fn setRunnerDead() void {
@@ -710,5 +731,6 @@ pub fn setRunnerDead() void {
     _ = deadAnim;
     runner.anim = dieAnim;
     dieAnim.?.current_frame = 0;
-    game.engine.instance().sound.play(dieSfx, false);
+    GameState.instance().state = GameState.WAIT;
+    level.playSoundDie();
 }

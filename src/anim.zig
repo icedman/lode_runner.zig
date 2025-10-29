@@ -19,6 +19,9 @@ pub const Anim = struct {
     ticks: u8 = 0,
     speed: u8 = 2,
 
+    ticks_seconds: f32 = 0,
+    in_seconds: bool = false,
+
     loop: bool = false,
     stopped: bool = false,
 
@@ -33,18 +36,30 @@ pub const Anim = struct {
         return Anim{
             .active = true,
             .frame_count = frame_count,
-            .current_frame = 0,
-            .ticks = 0,
-            .data = null,
-            .on_animate = null,
             .on_complete = cb,
         };
     }
 
-    pub fn update(self: *Anim) void {
+    pub fn inSeconds(self: *Anim) void {
+        self.speed = 0;
+        self.in_seconds = true;
+    }
+
+    pub fn update(self: *Anim, delta: f32) void {
         if (!self.active) return;
+
+        if (self.in_seconds) {
+            self.ticks_seconds += delta;
+            if (self.ticks_seconds > 1.0) {
+                self.ticks = self.length;
+                self.ticks_seconds -= 1.0;
+                // std.debug.print("{}/{}\n", .{self.current_frame, self.frame_count});
+            }
+        }
+
         if (self.ticks >= self.length) {
             self.ticks -= self.length;
+            self.ticks_seconds = @floatFromInt(self.ticks); 
             self.current_frame += 1;
             if (self.on_animate) |cb| {
                 cb(self);
@@ -60,8 +75,10 @@ pub const Anim = struct {
                 }
             }
         }
+
         if (!self.stopped) {
             self.ticks += self.speed;
+            self.ticks_seconds += delta;
         }
     }
 
@@ -86,6 +103,7 @@ pub const Anim = struct {
         self.sequence = sequence;
         self.current_frame = 0;
         self.ticks = 0;
+        self.ticks_seconds = 0;
     }
 
     pub fn getSequenceIndex(self: *Anim) u8 {
@@ -139,11 +157,11 @@ pub const Animations = struct {
         return null;
     }
 
-    pub fn update(self: *Animations) void {
+    pub fn update(self: *Animations, delta: f32) void {
         var active: usize = 0;
         for (0..self.anims.len) |idx| {
             if (!self.anims[idx].active) continue;
-            self.anims[idx].update();
+            self.anims[idx].update(delta);
             active += 1;
         }
         // std.debug.print("{}\n", .{active});
