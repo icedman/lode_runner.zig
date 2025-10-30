@@ -15,8 +15,9 @@ pub const GameState = struct {
     pub const GAME_OVER = 0x51;
 
     state: u8 = 0,
-    level: u8 = 0,
+    level: u16 = 0,
     lives: u8 = 0,
+    pack: u8 = 0,
 
     pub fn instance() *GameState {
         return &state_instance;

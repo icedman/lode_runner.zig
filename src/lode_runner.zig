@@ -4,6 +4,7 @@ pub const guard = @import("guard.zig");
 pub const runner = @import("runner.zig");
 pub const scene_game = @import("scene_game.zig");
 pub const scene_menu = @import("scene_menu.zig");
+pub const menu = @import("menu.zig");
 pub const anim = @import("anim.zig");
 pub const state = @import("state.zig");
 

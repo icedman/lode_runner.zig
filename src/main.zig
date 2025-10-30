@@ -7,6 +7,7 @@ const Context = game.context.Context;
 const Image = game.image.Image;
 const Sound = game.sound.Sound;
 const Platform = game.platform.Platform;
+const Scene = game.scene.BaseScene;
 
 const Runner = lr.Runner;
 const Level = lr.Level;
@@ -36,6 +37,9 @@ var texture_count: usize = 0;
 var sounds: [32]*zaudio.Sound = undefined;
 var sound_count: usize = 0;
 var font: game.font.Font = .{};
+
+var menuScene: *Scene = undefined;
+var gameScene: *Scene = undefined;
 
 fn makeNullTerminated(allocator: std.mem.Allocator, s: []const u8) ![:0]u8 {
     var buf = try allocator.alloc(u8, s.len + 1);
@@ -107,9 +111,16 @@ pub fn init(ctx: jok.Context) !void {
     var engine = try game.engine.init(allocator, jok_window_size.custom.width, jok_window_size.custom.height);
     engine.platform.image_loader = image_loader;
     engine.platform.sound_loader = sound_loader;
-    // const scene = try lr.createGameScene(allocator, "", 0);
-    const scene = try lr.createMenuScene(allocator);
-    engine.setScene(@ptrCast(scene));
+
+    {
+        const scene = try lr.createGameScene(allocator, 0, 0);
+        gameScene = @ptrCast(@alignCast(scene));
+    }
+    {
+        const scene = try lr.createMenuScene(allocator);
+        menuScene = @ptrCast(@alignCast(scene));
+    }
+    engine.setScene(@ptrCast(menuScene));
 
     const fontImage = engine.platform.loadImage("assets/fonts/font.png") catch {
         return error.OutOfMemory;
@@ -157,6 +168,10 @@ pub fn event(ctx: jok.Context, e: jok.Event) !void {
 pub fn update(ctx: jok.Context) !void {
     const engine = game.engine.instance();
 
+    if (engine.input_state.wasButtonPressed(game.input.Button.INPUT_KEY_Q)) {
+        engine.setScene(@ptrCast(menuScene));
+    }
+
     for (0..engine.sound.playlist.items.len) |idx| {
         var snd = &engine.sound.playlist.items[idx];
         if (snd.id == 0) continue;
@@ -199,7 +214,6 @@ pub fn draw(ctx: jok.Context) !void {
     try engine.draw();
 
     const renderer = &engine.renderer;
-    renderer.drawText(&engine.context, Vec3.new(20, 20, 0), "hello world", 1);
 
     for (renderer.render_list.commands.items) |cmd| {
         // std.debug.print("l {any} - {any}\n", .{cmd.type, cmd.color});
@@ -271,8 +285,7 @@ pub fn quit(ctx: jok.Context) void {
     for (0..sound_count) |idx| {
         sounds[idx].destroy();
     }
-    if (game.engine.instance().currentScene()) |scene| {
-        scene.deinit();
-    }
+    menuScene.deinit();
+    gameScene.deinit();
     game.engine.cleanup();
 }

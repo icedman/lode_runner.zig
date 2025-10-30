@@ -27,6 +27,9 @@ const Image = game.image.Image;
 const ImageRect = game.image.ImageRect;
 const SceneError = game.scene.SceneError;
 
+var scene_instance: *Scene = undefined;
+var scene_created = false;
+
 var game_state: *state.GameState = undefined;
 var level: *Level = undefined;
 var enemies: *Enemies = undefined;
@@ -46,8 +49,6 @@ const WIN_WAIT_SECONDS = 15;
 
 const SceneData = struct {
     id: usize = 0,
-    path: []const u8 = "",
-    level: u16 = 0,
 
     virtual_offset: Vec3 = Vec3.zero(),
     map_offset: Vec3 = Vec3.zero(),
@@ -103,7 +104,7 @@ fn init(self: *Scene) !void {
 
     self.data = data;
 
-    level = try Level.init(allocator, "", 0);
+    level = try Level.init(allocator, GameState.instance().pack, GameState.instance().level);
 }
 
 fn enter(self: *Scene) game.scene.SceneError!void {
@@ -143,11 +144,14 @@ fn update(self: *Scene, delta: f32) !void {
         },
         GameState.START_GAME => {
             // reset lives.. etc..
+            level.source = game_state.pack;
+            level.level = game_state.level;
             game_state.state = GameState.START_LEVEL;
             updateCamera(self);
             return;
         },
         GameState.START_LEVEL => {
+            game_state.level = level.level;
             _ = try level.load();
             updateCamera(self);
             game_state.state = GameState.WAIT;
@@ -422,7 +426,14 @@ pub const SceneVTable: Scene.SceneVTable = .{
     .cleanup = &cleanup,
 };
 
-pub fn createScene(allocator: Allocator, path: []const u8, index: u16) !*Scene {
-    const sd: SceneData = .{ .path = path, .level = index };
-    return try Scene.init(allocator, @constCast(&sd), @ptrCast(&SceneVTable));
+pub fn createScene(allocator: Allocator, pack: u8, index: u16) !*Scene {
+    GameState.instance().pack = pack;
+    GameState.instance().level = @intCast(index);
+    if (scene_created) {
+        return scene_instance;
+    }
+    const sd: SceneData = .{};
+    scene_instance = try Scene.init(allocator, @constCast(&sd), @ptrCast(&SceneVTable));
+    scene_created = true;
+    return scene_instance;
 }

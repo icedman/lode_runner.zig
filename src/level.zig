@@ -40,18 +40,37 @@ const LevelFile = struct {
     levels: u16 = 0,
 };
 
-pub const level_files: [1]LevelFile = [_]LevelFile{
+pub const level_files: [5]LevelFile = [_]LevelFile{
     .{
         .name = "original",
-        .title = "Original Levels",
+        .title = "Original",
         .contents = @embedFile("levels/original.txt"),
         .levels = 150,
     },
-    // .{
-    //     .name = "original",
-    //     .contents = @embedFile("levels/original.txt"),
-    //     .levels = 150,
-    // },
+    .{
+        .name = "championship",
+        .title = "Championship",
+        .contents = @embedFile("levels/championship.txt"),
+        .levels = 50,
+    },
+    .{
+        .name = "fanbook",
+        .title = "Fanbook",
+        .contents = @embedFile("levels/fanbook.txt"),
+        .levels = 65,
+    },
+    .{
+        .name = "professional",
+        .title = "Professional",
+        .contents = @embedFile("levels/professional.txt"),
+        .levels = 149,
+    },
+    .{
+        .name = "revenge",
+        .title = "Revenge",
+        .contents = @embedFile("levels/revenge.txt"),
+        .levels = 16,
+    },
 };
 
 pub fn loadLevelFile(name: []const u8) *const LevelFile {
@@ -80,15 +99,15 @@ var level_instance: *Level = undefined;
 
 pub const Level = struct {
     allocator: Allocator,
-    level: usize,
-    source: []const u8,
+    source: u8,
+    level: u16,
     tiles: [LEVEL_COLUMNS][LEVEL_ROWS]MapTile = undefined,
     width: usize = 0,
     height: usize = 0,
     gold_count: usize = 0,
     first_render: bool = true,
 
-    pub fn init(allocator: Allocator, source: []const u8, level: usize) !*Level {
+    pub fn init(allocator: Allocator, source: u8, level: u16) !*Level {
         const level_map = try allocator.create(Level);
         level_map.* = Level{
             .allocator = allocator,
@@ -105,7 +124,8 @@ pub const Level = struct {
     }
 
     pub fn load(self: *Level) !*Level {
-        const level_file = loadLevelFileByIndex(0);
+        const level_file = loadLevelFileByIndex(self.source);
+        // std.debug.print("loading {} {}\n", .{self.source, self.level});
 
         if (self.level >= level_file.levels) {
             self.level = 0;

@@ -35,7 +35,7 @@ var holes: [16]Hole = [_]Hole{Hole{}} ** 16;
 var hole_idx: usize = 0;
 
 const DIG_FRAMES = 8;
-const FILL_FRAMES = 80;
+const FILL_FRAMES = 100;
 const DIE_FRAMES = 24;
 
 const DIG_SEQUENCE = [_]u8{ 11, 22, 33, 44, 55 };
