@@ -133,8 +133,8 @@ fn update(self: *Scene, delta: f32) !void {
     anims.update(delta);
 
     if (engine.input_state.wasButtonPressed(game.input.Button.INPUT_KEY_Q)) {
-            const scene = try scene_menu.createScene(self.allocator);
-            engine.setScene(@ptrCast(scene));
+        const scene = try scene_menu.createScene(self.allocator);
+        engine.setScene(@ptrCast(scene));
     }
 
     // process state

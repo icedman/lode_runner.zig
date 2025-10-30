@@ -131,6 +131,7 @@ fn update(self: *Scene, delta: f32) !void {
                     currentMenu = &selectPackMenu;
                 },
                 MenuCommand.SELECT_LEVEL => {
+                    selectLevelMenu.selected_idx = 0;
                     selectLevelMenu.item_count = lvl.level_files[selectPackMenu.selected_idx].levels;
                     currentMenu = &selectLevelMenu;
                 },

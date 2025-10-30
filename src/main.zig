@@ -91,6 +91,76 @@ fn sound_loader(platform: *Platform, path: []const u8) !Sound {
     return snd;
 }
 
+var files: [32]std.fs.File = [_]std.fs.File{undefined} ** 32;
+var files_count: usize = 0;
+
+const File = game.file.File;
+pub fn file_opener(platform: *Platform, path: []const u8, mode: u8) !File {
+    if (files_count >= 32) files_count = 0;
+    const f = std.fs.cwd().openFile(path, .{
+        .mode = if (mode == 0) .read_only else .read_write,
+    }) catch {
+        return File{};
+    };
+    _ = platform;
+    files[files_count] = f;
+    files_count += 1;
+    return File{
+        .id = files_count - 1 + 0x1000,
+        .mode = mode,
+    };
+}
+
+pub fn file_reader(platform: *Platform, file: File, buffer: *std.ArrayList(u8)) !usize {
+    if (file.id == 0) return 0;
+    const f = files[file.id - 0x1000];
+
+    var total_read: usize = 0;
+    var buf: [1024]u8 = undefined;
+    var reader = f.reader(&buf);
+
+    var chunk: [512]u8 = undefined;
+    while (true) {
+        const bytes_read = reader.read(&chunk) catch {
+            return 0;
+        };
+        if (bytes_read == 0) break; // EOF
+        buffer.appendSlice(platform.allocator, chunk[0..bytes_read]) catch {
+            break;
+        };
+        total_read += bytes_read;
+    }
+    return total_read;
+}
+
+pub fn file_writer(platform: *Platform, file: File, data: []const u8) !usize {
+    if (file.id == 0 or file.mode == 0) return 0;
+    const f = files[file.id - 0x1000];
+
+    var total_written: usize = 0;
+    var buf: [1024]u8 = undefined;
+    var writer: std.fs.File.Writer = f.writer(&buf);
+    while (total_written < data.len) {
+        const bytes_written = writer.interface.write(data[total_written..]) catch {
+            break;
+        };
+        if (bytes_written == 0) break; // shouldn't happen normally
+        total_written += bytes_written;
+    }
+    writer.interface.flush() catch {
+        return 0;
+    };
+    _ = platform;
+    return total_written;
+}
+
+pub fn file_closer(platform: *Platform, file: File) void {
+    if (file.id == 0) return;
+    const f = files[file.id - 0x1000];
+    f.close();
+    _ = platform;
+}
+
 pub fn init(ctx: jok.Context) !void {
     const allocator = ctx.allocator();
 
@@ -111,6 +181,28 @@ pub fn init(ctx: jok.Context) !void {
     var engine = try game.engine.init(allocator, jok_window_size.custom.width, jok_window_size.custom.height);
     engine.platform.image_loader = image_loader;
     engine.platform.sound_loader = sound_loader;
+    engine.platform.file_opener = file_opener;
+    engine.platform.file_reader = file_reader;
+    engine.platform.file_writer = file_writer;
+    engine.platform.file_closer = file_closer;
+
+    // {
+    //     const ff = try engine.platform.openFile("./test.txt", 0);
+    //     defer engine.platform.closeFile(ff);
+    //
+    //     var buf = try std.ArrayList(u8).initCapacity(allocator, 64);
+    //     defer buf.deinit(allocator);
+    //
+    //     const sz = try engine.platform.readFile(ff, &buf);
+    //     std.debug.print("{s} {}\n", .{buf.items, sz});
+    // }
+    // {
+    //     const ff = try engine.platform.openFile("./test_write.txt", 1);
+    //     defer engine.platform.closeFile(ff);
+    //
+    //     const sz = try engine.platform.writeFile(ff, "hello world");
+    //     std.debug.print("{}\n", .{sz});
+    // }
 
     {
         const scene = try lr.createGameScene(allocator, 0, 0);
