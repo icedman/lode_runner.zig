@@ -6,7 +6,7 @@ const types = @import("types.zig");
 const lvl = @import("level.zig");
 const grd = @import("guard.zig");
 const runnr = @import("runner.zig");
-const scene_game = @import("scene_game.zig");
+const scene_menu = @import("scene_menu.zig");
 const state = @import("state.zig");
 const anim = @import("anim.zig");
 
@@ -112,6 +112,11 @@ fn enter(self: *Scene) game.scene.SceneError!void {
     game_state.newGame();
 }
 
+fn leave(self: *Scene) void {
+    _ = self;
+    lvl.stopLevelSounds();
+}
+
 fn startPlaying(self: *anim.Anim) void {
     _ = self;
     game_state.state = GameState.PLAYING;
@@ -126,6 +131,11 @@ fn update(self: *Scene, delta: f32) !void {
     const engine = game.engine.instance();
 
     anims.update(delta);
+
+    if (engine.input_state.wasButtonPressed(game.input.Button.INPUT_KEY_Q)) {
+            const scene = try scene_menu.createScene(self.allocator);
+            engine.setScene(@ptrCast(scene));
+    }
 
     // process state
     switch (game_state.state) {
@@ -421,6 +431,7 @@ fn cleanup(self: *Scene) void {
 pub const SceneVTable: Scene.SceneVTable = .{
     .init = &init,
     .enter = &enter,
+    .leave = &leave,
     .update = &update,
     .draw = @ptrCast(&draw),
     .cleanup = &cleanup,

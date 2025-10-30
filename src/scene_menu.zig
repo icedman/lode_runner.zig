@@ -13,10 +13,14 @@ const Menu = menu.Menu;
 const Allocator = std.mem.Allocator;
 const ArrayList = std.ArrayList;
 
+const Sound = game.sound.Sound;
 var mainMenu: Menu = Menu{};
 var selectPackMenu: Menu = Menu{};
 var selectLevelMenu: Menu = Menu{};
 var currentMenu: ?*Menu = &mainMenu;
+
+var mainMenuSfx: Sound = .{};
+var sounds_loaded = false;
 
 const SceneData = struct {
     id: usize = 0,
@@ -32,11 +36,20 @@ const MenuCommand = struct {
     pub const SELECT_LEVEL = 0x21;
 };
 
+pub fn loadMenuSounds(engine: *game.engine.Engine) game.platform.PlatformError!void {
+    if (sounds_loaded) return;
+    sounds_loaded = true;
+    mainMenuSfx = try engine.platform.loadSound("assets/sfx/mainmenu.mp3");
+}
+
 fn init(self: *Scene) !void {
     const data = try self.allocator.create(SceneData);
     if (self.data) |d| {
         data.* = d.*;
     }
+
+    const engine = game.engine.instance();
+    loadMenuSounds(engine) catch {};
 
     mainMenu.items[0] = MenuItem{
         .id = MenuCommand.PLAY_NOW,
@@ -69,6 +82,12 @@ fn init(self: *Scene) !void {
 
 fn enter(self: *Scene) game.scene.SceneError!void {
     _ = self;
+    game.engine.instance().sound.play(mainMenuSfx, true);
+}
+
+fn leave(self: *Scene) void {
+    _ = self;
+    game.engine.instance().sound.stop(mainMenuSfx);
 }
 
 fn update(self: *Scene, delta: f32) !void {
@@ -175,6 +194,7 @@ fn cleanup(self: *Scene) void {
 pub const SceneVTable: Scene.SceneVTable = .{
     .init = &init,
     .enter = &enter,
+    .leave = &leave,
     .update = &update,
     .draw = @ptrCast(&draw),
     .cleanup = &cleanup,

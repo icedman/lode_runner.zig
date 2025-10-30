@@ -292,3 +292,9 @@ pub fn playSoundDie() void {
     game.engine.instance().sound.stop(gameplaySfx);
     game.engine.instance().sound.play(dieSfx, false);
 }
+
+pub fn stopLevelSounds() void {
+    game.engine.instance().sound.stop(introSfx);
+    game.engine.instance().sound.stop(gameplaySfx);
+    game.engine.instance().sound.stop(dieSfx);
+}
