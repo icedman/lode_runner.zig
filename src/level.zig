@@ -29,7 +29,7 @@ pub fn loadLevelSounds(engine: *game.engine.Engine) game.platform.PlatformError!
     sounds_loaded = true;
     introSfx = try engine.platform.loadSound("assets/sfx/intro.mp3");
     outroSfx = try engine.platform.loadSound("assets/sfx/outro.mp3");
-    gameplaySfx = try engine.platform.loadSound("assets/sfx/gameplay.mp3");
+    // gameplaySfx = try engine.platform.loadSound("assets/sfx/gameplay.mp3");
     gameoverSfx = try engine.platform.loadSound("assets/sfx/gameover.mp3");
     dieSfx = try engine.platform.loadSound("assets/sfx/death.mp3");
 }
@@ -126,16 +126,29 @@ pub const Level = struct {
             .first_render = true,
         };
 
-        if (source != 5) {
-            level_instance = level_map;
-        }
+        level_instance = level_map;
+        return level_map.load();
+    }
+
+    pub fn initPreview(allocator: Allocator, source: u16, level: u16) !*Level {
+        const level_map = try allocator.create(Level);
+        level_map.* = Level{
+            .allocator = allocator,
+            .source = source,
+            .level = level,
+            .gold_count = 0,
+            .width = LEVEL_COLUMNS,
+            .height = LEVEL_ROWS,
+            .first_render = true,
+        };
+
         return level_map.load();
     }
 
     pub fn loadScene(self: *Level, index: u16) !*Level {
         const ts = self.source;
         const tl = self.level;
-        
+
         self.source = 5;
         self.level = index;
         _ = try self.load();
@@ -221,7 +234,6 @@ pub const Level = struct {
                         self.tiles[col_idx][row_idx].base = cc;
                         self.tiles[col_idx][row_idx].act = cc;
                         // std.debug.print("{c}{} ", .{c, cc});
-                        
 
                     }
 

@@ -35,6 +35,7 @@ var level: *Level = undefined;
 var enemies: *Enemies = undefined;
 var runner: *Runner = undefined;
 var anims: *Animations = undefined;
+var load_runner_init = false;
 var long_press_b: f32 = 0;
 
 const Context = game.context.ContextStack;
@@ -43,7 +44,7 @@ const Vec3 = za.Vec3;
 const Allocator = std.mem.Allocator;
 const ArrayList = std.ArrayList;
 
-const STARTUP_WAIT_FRAMES = 12;
+const STARTUP_WAIT_FRAMES = 3;
 const WIN_WAIT_FRAMES = 64;
 const DIE_WAIT_FRAMES = 16;
 const WIN_WAIT_SECONDS = 15;
@@ -179,7 +180,7 @@ fn update(self: *Scene, delta: f32) !void {
             updateCamera(self);
             game_state.state = GameState.WAIT;
             const ans = anim.Animations.instance();
-            _ = ans.addAnimation(STARTUP_WAIT_FRAMES, startPlaying);
+            _ = ans.addAnimation(STARTUP_WAIT_FRAMES, startPlaying).?.inSeconds();
             _ = ans.addAnimation(13, playBackgroundMusic).?.inSeconds();
             lvl.playSoundIntro();
             return;
@@ -230,7 +231,7 @@ fn update(self: *Scene, delta: f32) !void {
         // win?
         const lv = Level.instance();
         const gold_complete = lv.gold_count == 0;
-        const done = (gold_complete and runner.pos.y == 0 and runner.pos.yOffset == 0 and runner.in_ladder);
+        const done = (gold_complete and runner.pos.y == 0 and runner.pos.yOffset == 0 and runner.in_hladder and runner.action == Action.UP);
         if (done) {
             runner.action = Action.DEAD;
             game_state.state = GameState.WAIT_NEXT;

@@ -73,7 +73,7 @@ fn init(self: *Scene) !void {
     };
     mainMenu.items[1] = MenuItem{
         .id = MenuCommand.SELECT_PACK,
-        .title = "Select Pack",
+        .title = "Select Level",
     };
     mainMenu.item_count = 2;
     mainMenu.selected_idx = 0;
@@ -101,7 +101,7 @@ fn setStartBackground(self: *Scene) !void {
         if (data.preview) |pr| {
             pr.deinit();
         }
-        data.preview = lvl.Level.init(self.allocator, 5, 1) catch {
+        data.preview = lvl.Level.initPreview(self.allocator, 5, 1) catch {
             return;
         };
     }
@@ -112,10 +112,11 @@ fn setPreview(self: *Scene) !void {
         if (data.preview) |pr| {
             pr.deinit();
         }
-        data.preview = lvl.Level.init(self.allocator, 
+        data.preview = lvl.Level.initPreview(
+            self.allocator,
             @intCast(selectPackMenu.selected_idx),
             @intCast(selectLevelMenu.selected_idx),
-            ) catch {
+        ) catch {
             return;
         };
     }
@@ -125,7 +126,7 @@ fn enter(self: *Scene) game.scene.SceneError!void {
     game.engine.instance().sound.play(mainMenuSfx, true);
     selectPackMenu.selected_idx = state.GameState.instance().pack;
     selectLevelMenu.selected_idx = state.GameState.instance().level;
-
+    currentMenu = &mainMenu;
     try setStartBackground(self);
 }
 
@@ -222,10 +223,41 @@ fn drawPreview(self: *Scene) !void {
     var ctx = &engine.context;
 
     if (self.data.?.preview) |level| {
+        // camera
+        const virtual_width: f32 = 400;
+        const virtual_height: f32 = 240;
+        const virtual_x: f32 = @as(f32, @floatFromInt(renderer.screen.width)) / 2 - virtual_width / 2;
+        const virtual_y: f32 = @as(f32, @floatFromInt(renderer.screen.height)) / 2 - virtual_height / 2;
+
+        const map_width: f32 = 16 * @as(f32, @floatFromInt(level.width));
+        const map_height: f32 = 16 * @as(f32, @floatFromInt(level.height));
+
+        const center_x: f32 = virtual_width / 2 - map_width / 2;
+        const center_y: f32 = virtual_height / 2 - map_height / 2;
+        const map_x = center_x;
+        const map_y = center_y;
+
+        // const diff_x: f32 = virtual_width - map_width;
+        // const diff_y: f32 = virtual_height - map_height;
+        // if (rpos.x < 28 / 3) {
+        //     map_x -= diff_x / 2;
+        // } else if (rpos.x > 28 - (28 / 3)) {
+        //     map_x += diff_x / 2;
+        // }
+        // if (rpos.y < 16 / 3) {
+        //     map_y -= diff_y / 2;
+        // } else if (rpos.y > 16 - (16 / 3)) {
+        //     map_y += diff_y / 2;
+        // }
+
+        const virtual_offset = Vec3.new(virtual_x, virtual_y, 0);
+        const map_offset = Vec3.new(map_x, map_y, 0);
+        const current_offset = virtual_offset.add(map_offset);
+
         const TW = 16;
 
         try ctx.save();
-        ctx.scale(0.5,0.5,1);
+        ctx.translate(@floor(current_offset.x()), @floor(current_offset.y()), 0);
 
         // draw map
         for (0..level.height) |y| {
@@ -269,17 +301,16 @@ fn drawPreview(self: *Scene) !void {
 
 fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
     ctx.setColor(.{ .r = 255, .g = 255, .b = 255 });
-    if (self.data) |data| {
-        _ = data;
-    }
 
     const engine = game.engine.instance();
     const renderer = &engine.renderer;
 
     var item_pos = Vec3.new(20, 20, 0);
 
-    if (currentMenu == &mainMenu or currentMenu == &selectLevelMenu) {
-        try drawPreview(self);
+    if (self.data) |data| {
+        if (data.preview) |_| {
+            try drawPreview(self);
+        }
     }
 
     if (currentMenu == &selectLevelMenu) {

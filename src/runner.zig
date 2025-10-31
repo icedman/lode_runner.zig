@@ -92,6 +92,7 @@ pub const Runner = struct {
     anim: ?*Anim = null,
     sound: Sound = .{},
     in_ladder: bool = false,
+    in_hladder: bool = false,
 
     pub fn init(allocator: Allocator) !*Runner {
         const runner = try allocator.create(Runner);
@@ -193,6 +194,7 @@ pub fn moveRunner(keyAction: i16) void {
     // std.debug.print("{}\n", .{curToken});
 
     runner.in_ladder = (curToken == Tile.LADDR);
+    runner.in_hladder = map[x][y].c == 'H';
 
     // Ladder or bar (and on bar only when yOffset == 0)
     if (curToken == Tile.LADDR or (curToken == Tile.BAR and yOffset == 0)) {
