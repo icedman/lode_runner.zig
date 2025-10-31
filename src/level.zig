@@ -3,6 +3,7 @@ const runner = @import("runner.zig");
 const guard = @import("guard.zig");
 const types = @import("types.zig");
 const anim = @import("anim.zig");
+const state = @import("state.zig");
 const Allocator = std.mem.Allocator;
 
 const game = @import("game");
@@ -40,7 +41,7 @@ const LevelFile = struct {
     levels: u16 = 0,
 };
 
-pub const level_files: [5]LevelFile = [_]LevelFile{
+pub const level_files: [6]LevelFile = [_]LevelFile{
     .{
         .name = "original",
         .title = "Original",
@@ -71,6 +72,12 @@ pub const level_files: [5]LevelFile = [_]LevelFile{
         .contents = @embedFile("levels/revenge.txt"),
         .levels = 16,
     },
+    .{
+        .name = "scenes",
+        .title = "Scenes",
+        .contents = @embedFile("levels/scenes.txt"),
+        .levels = 2,
+    },
 };
 
 pub fn loadLevelFile(name: []const u8) *const LevelFile {
@@ -90,8 +97,8 @@ pub fn loadLevelFileByIndex(index: usize) *const LevelFile {
 pub const MapTile = struct {
     base: i16 = 0,
     act: i16 = 0,
-    c: u8 = 0,
-    b: u8 = 0,
+    c: u8 = 0, // character
+    b: u8 = 0, // base character
     a: ?*Anim = null,
 };
 
@@ -99,7 +106,7 @@ var level_instance: *Level = undefined;
 
 pub const Level = struct {
     allocator: Allocator,
-    source: u8,
+    source: u16,
     level: u16,
     tiles: [LEVEL_COLUMNS][LEVEL_ROWS]MapTile = undefined,
     width: usize = 0,
@@ -107,7 +114,7 @@ pub const Level = struct {
     gold_count: usize = 0,
     first_render: bool = true,
 
-    pub fn init(allocator: Allocator, source: u8, level: u16) !*Level {
+    pub fn init(allocator: Allocator, source: u16, level: u16) !*Level {
         const level_map = try allocator.create(Level);
         level_map.* = Level{
             .allocator = allocator,
@@ -119,12 +126,28 @@ pub const Level = struct {
             .first_render = true,
         };
 
-        level_instance = level_map;
+        if (source != 5) {
+            level_instance = level_map;
+        }
         return level_map.load();
+    }
+
+    pub fn loadScene(self: *Level, index: u16) !*Level {
+        const ts = self.source;
+        const tl = self.level;
+        
+        self.source = 5;
+        self.level = index;
+        _ = try self.load();
+
+        self.source = ts;
+        self.level = tl;
+        return self;
     }
 
     pub fn load(self: *Level) !*Level {
         const level_file = loadLevelFileByIndex(self.source);
+
         // std.debug.print("loading {} {}\n", .{self.source, self.level});
 
         if (self.level >= level_file.levels) {
@@ -198,6 +221,8 @@ pub const Level = struct {
                         self.tiles[col_idx][row_idx].base = cc;
                         self.tiles[col_idx][row_idx].act = cc;
                         // std.debug.print("{c}{} ", .{c, cc});
+                        
+
                     }
 
                     row_idx += 1;
@@ -279,7 +304,8 @@ pub fn playSoundOutro() void {
 }
 
 pub fn playSoundGamePlay() void {
-    game.engine.instance().sound.play(gameplaySfx, true);
+    // game.engine.instance().sound.stop(introSfx);
+    // game.engine.instance().sound.play(gameplaySfx, true);
 }
 
 pub fn playSoundGameOver() void {

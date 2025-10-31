@@ -65,6 +65,7 @@ const movePolicy: [12][3]u8 = .{
     .{ 4, 4, 4 },
 };
 
+var moveOffsetF: f32 = 0;
 var moveOffset: usize = 0;
 var moveId: usize = 0; //current guard id
 
@@ -157,7 +158,11 @@ pub fn moveGuard() void {
     const guardCount: usize = enemies.count;
     if (guardCount == 0) return; //no guard
 
-    moveOffset += 1;
+    moveOffsetF += 0.35;
+    if (moveOffsetF > 1) {
+        moveOffset += 1;
+        moveOffsetF -= 1;
+    }
     if (moveOffset >= 3) moveOffset = 0;
     moves = movePolicy[guardCount][moveOffset]; // get next moves
 

@@ -60,6 +60,7 @@ var hangAnim: ?*Anim = null;
 var fallAnim: ?*Anim = null;
 var digAnim: ?*Anim = null;
 var dieAnim: ?*Anim = null;
+var waveAnim: ?*Anim = null;
 
 var fallSfx: Sound = .{};
 var digSfx: Sound = .{};
@@ -141,6 +142,11 @@ pub const Runner = struct {
         if (fallAnim) |a| {
             a.loop = true;
             a.setSequence(([_]u8{ 4, 5, 6, 7 })[0..]);
+        }
+        waveAnim = anims.addAnimation(8, null);
+        if (waveAnim) |a| {
+            a.loop = true;
+            a.setSequence(([_]u8{ 20, 21, 22, 23 })[0..]);
         }
         digAnim = anims.addAnimation(4, null);
         if (digAnim) |a| {
@@ -578,8 +584,8 @@ fn checkCollision(x: u16, y: u16) void {
 
     const rx: i16 = @as(i16, @intCast(runner.pos.x * types.tileWidth)) + runner.pos.xOffset;
     const ry: i16 = @as(i16, @intCast(runner.pos.y * types.tileHeight)) + runner.pos.yOffset;
-    const tw6 = W2 + W4; // replace with sprite widths?
-    const th6 = H2 + H4; // and heights?
+    const tw6 = W2; // + W4; // replace with sprite widths?
+    const th6 = H2; // + H4; // and heights?
     const twq: i32 = @as(i32, @intCast(tw6 * tw6));
     const thq: i32 = @as(i32, @intCast(th6 * tw6));
     for (0..enemies.count) |idx| {
@@ -736,4 +742,9 @@ pub fn setRunnerDead() void {
     dieAnim.?.current_frame = 0;
     GameState.instance().state = GameState.WAIT;
     level.playSoundDie();
+}
+
+pub fn wave() void {
+    const runner = Runner.instance();
+    runner.anim = waveAnim;
 }

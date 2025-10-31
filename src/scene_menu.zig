@@ -5,13 +5,21 @@ const za = @import("za");
 const Context = game.context.ContextStack;
 const Vec3 = za.Vec3;
 const lvl = @import("level.zig");
-
+const state = @import("state.zig");
+const types = @import("types.zig");
 const menu = @import("menu.zig");
+
 const MenuItem = menu.MenuItem;
 const Menu = menu.Menu;
+const Tile = types.Tile;
 
 const Allocator = std.mem.Allocator;
 const ArrayList = std.ArrayList;
+
+const Image = game.image.Image;
+const ImageRect = game.image.ImageRect;
+var tileset: Image = undefined;
+var sheets_loaded: bool = false;
 
 const Sound = game.sound.Sound;
 var mainMenu: Menu = Menu{};
@@ -24,6 +32,7 @@ var sounds_loaded = false;
 
 const SceneData = struct {
     id: usize = 0,
+    preview: ?*lvl.Level = null,
 };
 
 pub const Scene = game.scene.Scene(SceneData);
@@ -51,6 +60,13 @@ fn init(self: *Scene) !void {
     const engine = game.engine.instance();
     loadMenuSounds(engine) catch {};
 
+    if (!sheets_loaded) {
+        tileset = engine.platform.loadImage("assets/images/tileset.png") catch {
+            return;
+        };
+        sheets_loaded = true;
+    }
+
     mainMenu.items[0] = MenuItem{
         .id = MenuCommand.PLAY_NOW,
         .title = "Play now",
@@ -69,7 +85,7 @@ fn init(self: *Scene) !void {
             .data = idx,
             .title = lf.title,
         };
-        selectPackMenu.item_count = idx + 1;
+        selectPackMenu.item_count = idx; //  + 1; (exclude scenes)
     }
 
     selectLevelMenu.parent = &selectPackMenu;
@@ -80,9 +96,37 @@ fn init(self: *Scene) !void {
     self.data = data;
 }
 
+fn setStartBackground(self: *Scene) !void {
+    if (self.data) |data| {
+        if (data.preview) |pr| {
+            pr.deinit();
+        }
+        data.preview = lvl.Level.init(self.allocator, 5, 1) catch {
+            return;
+        };
+    }
+}
+
+fn setPreview(self: *Scene) !void {
+    if (self.data) |data| {
+        if (data.preview) |pr| {
+            pr.deinit();
+        }
+        data.preview = lvl.Level.init(self.allocator, 
+            @intCast(selectPackMenu.selected_idx),
+            @intCast(selectLevelMenu.selected_idx),
+            ) catch {
+            return;
+        };
+    }
+}
+
 fn enter(self: *Scene) game.scene.SceneError!void {
-    _ = self;
     game.engine.instance().sound.play(mainMenuSfx, true);
+    selectPackMenu.selected_idx = state.GameState.instance().pack;
+    selectLevelMenu.selected_idx = state.GameState.instance().level;
+
+    try setStartBackground(self);
 }
 
 fn leave(self: *Scene) void {
@@ -95,19 +139,26 @@ fn update(self: *Scene, delta: f32) !void {
 
     const engine = game.engine.instance();
     if (currentMenu) |mnu| {
+        var update_preview = false;
         if (engine.input_state.wasActionPressed("up") or engine.input_state.isActionDown("left")) {
             if (mnu.selected_idx > 0) {
                 mnu.selected_idx -= 1;
+                update_preview = currentMenu == &selectLevelMenu;
             }
         }
         if (engine.input_state.wasActionPressed("down") or engine.input_state.isActionDown("right")) {
             if (mnu.selected_idx + 1 < mnu.item_count) {
                 mnu.selected_idx += 1;
+                update_preview = currentMenu == &selectLevelMenu;
             }
         }
 
         if (mnu.selected_idx >= mnu.item_count) {
             mnu.selected_idx = mnu.item_count;
+        }
+
+        if (update_preview) {
+            try setPreview(self);
         }
 
         // activate
@@ -119,11 +170,9 @@ fn update(self: *Scene, delta: f32) !void {
             }
             switch (action) {
                 MenuCommand.PLAY_NOW => {
-                    const scene = try scene_game.createScene(
-                        self.allocator,
-                        @intCast(selectPackMenu.selected_idx),
-                        @intCast(selectLevelMenu.selected_idx),
-                    );
+                    state.GameState.instance().pack = @intCast(selectPackMenu.selected_idx);
+                    state.GameState.instance().level = @intCast(selectLevelMenu.selected_idx);
+                    const scene = try scene_game.createScene(self.allocator);
                     engine.setScene(@ptrCast(scene));
                     return;
                 },
@@ -134,6 +183,7 @@ fn update(self: *Scene, delta: f32) !void {
                     selectLevelMenu.selected_idx = 0;
                     selectLevelMenu.item_count = lvl.level_files[selectPackMenu.selected_idx].levels;
                     currentMenu = &selectLevelMenu;
+                    try setPreview(self);
                 },
                 else => {},
             }
@@ -143,8 +193,77 @@ fn update(self: *Scene, delta: f32) !void {
         if (engine.input_state.wasActionPressed("dig_left")) {
             if (mnu.parent) |pm| {
                 currentMenu = pm;
+                if (currentMenu == &mainMenu) {
+                    try setStartBackground(self);
+                }
             }
         }
+    }
+}
+
+fn toSpriteIndex(base: i16) usize {
+    return switch (base) {
+        Tile.BLOCK => 0,
+        Tile.SOLID => 1,
+        Tile.LADDR => 2,
+        Tile.BAR => 3,
+        Tile.GOLD => 6,
+        Tile.GUARD => 7,
+        Tile.RUNNER => 8,
+        Tile.TRAP => 0,
+        Tile.TRAP_REVEALED => 4,
+        else => 18,
+    };
+}
+
+fn drawPreview(self: *Scene) !void {
+    const engine = game.engine.instance();
+    const renderer = &engine.renderer;
+    var ctx = &engine.context;
+
+    if (self.data.?.preview) |level| {
+        const TW = 16;
+
+        try ctx.save();
+        ctx.scale(0.5,0.5,1);
+
+        // draw map
+        for (0..level.height) |y| {
+            for (0..level.width) |x| {
+                var t = level.tiles[x][y];
+                if (t.b == '0') {
+                    t.base = Tile.GUARD;
+                }
+                if (t.b == '&') {
+                    t.base = Tile.RUNNER;
+                }
+
+                if (t.base == Tile.EMPTY) continue;
+                if (t.base == Tile.HLADR) continue;
+                const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
+                try ctx.save();
+                ctx.translate(v1.x(), v1.y(), 0);
+
+                var tile_idx = toSpriteIndex(t.base);
+                if (t.base == Tile.TRAP and t.c == ' ') {
+                    tile_idx = toSpriteIndex(Tile.TRAP_REVEALED);
+                }
+
+                if (t.a) |a| {
+                    tile_idx = a.getSequenceIndex();
+                }
+                renderer.drawImageRect(ctx, Vec3.new(0, 0, 0), Vec3.new(TW, TW, 0), ImageRect.fromImage(
+                    tileset,
+                    16,
+                    16,
+                    tile_idx,
+                ));
+
+                ctx.restore();
+            }
+        }
+
+        ctx.restore();
     }
 }
 
@@ -159,8 +278,12 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
 
     var item_pos = Vec3.new(20, 20, 0);
 
+    if (currentMenu == &mainMenu or currentMenu == &selectLevelMenu) {
+        try drawPreview(self);
+    }
+
     if (currentMenu == &selectLevelMenu) {
-        var tmp: [32]u8 = [_]u8{0} ** 32;
+        var tmp: [64]u8 = [_]u8{0} ** 64;
         const title = std.fmt.bufPrint(&tmp, "Level {}", .{selectLevelMenu.selected_idx + 1}) catch {
             return game.scene.SceneError.OutOfMemory;
         };
@@ -188,6 +311,10 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
 
 fn cleanup(self: *Scene) void {
     if (self.data) |data| {
+        if (data.preview) |lv| {
+            lv.deinit();
+            data.preview = null;
+        }
         self.allocator.destroy(data);
     }
 }

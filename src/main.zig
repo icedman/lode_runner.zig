@@ -122,13 +122,13 @@ pub fn file_reader(platform: *Platform, file: File, buffer: *std.ArrayList(u8)) 
     var chunk: [512]u8 = undefined;
     while (true) {
         const bytes_read = reader.read(&chunk) catch {
-            return 0;
+            return total_read;
         };
         if (bytes_read == 0) break; // EOF
+        total_read += bytes_read;
         buffer.appendSlice(platform.allocator, chunk[0..bytes_read]) catch {
             break;
         };
-        total_read += bytes_read;
     }
     return total_read;
 }
@@ -181,31 +181,32 @@ pub fn init(ctx: jok.Context) !void {
     var engine = try game.engine.init(allocator, jok_window_size.custom.width, jok_window_size.custom.height);
     engine.platform.image_loader = image_loader;
     engine.platform.sound_loader = sound_loader;
+    engine.platform.music_loader = sound_loader;
     engine.platform.file_opener = file_opener;
     engine.platform.file_reader = file_reader;
     engine.platform.file_writer = file_writer;
     engine.platform.file_closer = file_closer;
 
-    // {
-    //     const ff = try engine.platform.openFile("./test.txt", 0);
-    //     defer engine.platform.closeFile(ff);
-    //
-    //     var buf = try std.ArrayList(u8).initCapacity(allocator, 64);
-    //     defer buf.deinit(allocator);
-    //
-    //     const sz = try engine.platform.readFile(ff, &buf);
-    //     std.debug.print("{s} {}\n", .{buf.items, sz});
-    // }
-    // {
-    //     const ff = try engine.platform.openFile("./test_write.txt", 1);
-    //     defer engine.platform.closeFile(ff);
-    //
-    //     const sz = try engine.platform.writeFile(ff, "hello world");
-    //     std.debug.print("{}\n", .{sz});
-    // }
+    {
+        const ff = try engine.platform.openFile("./test.txt", 0);
+        defer engine.platform.closeFile(ff);
+
+        var buf = try std.ArrayList(u8).initCapacity(allocator, 64);
+        defer buf.deinit(allocator);
+
+        const sz = try engine.platform.readFile(ff, &buf);
+        std.debug.print("{s} {}\n", .{ buf.items, sz });
+    }
+    {
+        const ff = try engine.platform.openFile("./test_write.txt", 1);
+        defer engine.platform.closeFile(ff);
+
+        const sz = try engine.platform.writeFile(ff, "hello world");
+        std.debug.print("{}\n", .{sz});
+    }
 
     {
-        const scene = try lr.createGameScene(allocator, 0, 0);
+        const scene = try lr.createGameScene(allocator);
         gameScene = @ptrCast(@alignCast(scene));
     }
     {

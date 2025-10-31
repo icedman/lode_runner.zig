@@ -68,15 +68,15 @@ pub const NO_OF_TILES_Y = 16;
 pub const maxTileX = NO_OF_TILES_X - 1;
 pub const maxTileY = NO_OF_TILES_Y - 1;
 
-pub const tileWidth = 16;
-pub const tileHeight = 16;
+pub const tileWidth = 40;
+pub const tileHeight = 44;
 pub const W2 = tileWidth / 2;
 pub const W4 = tileWidth / 4;
 pub const H2 = tileWidth / 2;
 pub const H4 = tileWidth / 4;
 
-pub const xMove = 2;
-pub const yMove = 2;
+pub const xMove = 4;
+pub const yMove = 4;
 
 var r: std.Random.DefaultPrng = std.Random.DefaultPrng.init(0);
 var rand: std.Random = r.random();

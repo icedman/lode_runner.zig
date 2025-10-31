@@ -35,6 +35,7 @@ var level: *Level = undefined;
 var enemies: *Enemies = undefined;
 var runner: *Runner = undefined;
 var anims: *Animations = undefined;
+var long_press_b: f32 = 0;
 
 const Context = game.context.ContextStack;
 
@@ -56,6 +57,8 @@ const SceneData = struct {
 };
 
 pub const Scene = game.scene.Scene(SceneData);
+
+const Sound = game.sound.Sound;
 var tileset: Image = undefined;
 var spritesheet: Image = undefined;
 var sheets_loaded: bool = false;
@@ -104,7 +107,7 @@ fn init(self: *Scene) !void {
 
     self.data = data;
 
-    level = try Level.init(allocator, GameState.instance().pack, GameState.instance().level);
+    level = try Level.init(allocator, game_state.pack, game_state.level);
 }
 
 fn enter(self: *Scene) game.scene.SceneError!void {
@@ -122,6 +125,11 @@ fn startPlaying(self: *anim.Anim) void {
     game_state.state = GameState.PLAYING;
 }
 
+fn playBackgroundMusic(self: *anim.Anim) void {
+    _ = self;
+    lvl.playSoundGamePlay();
+}
+
 fn restartAfterDying(self: *anim.Anim) void {
     _ = self;
     game_state.state = GameState.START_LEVEL;
@@ -132,7 +140,12 @@ fn update(self: *Scene, delta: f32) !void {
 
     anims.update(delta);
 
-    if (engine.input_state.wasButtonPressed(game.input.Button.INPUT_KEY_Q)) {
+    if (engine.input_state.isActionDown("dig_left")) {
+        long_press_b += delta;
+    } else {
+        long_press_b = 0;
+    }
+    if (long_press_b > 3.0 or engine.input_state.wasButtonPressed(game.input.Button.INPUT_KEY_Q)) {
         const scene = try scene_menu.createScene(self.allocator);
         engine.setScene(@ptrCast(scene));
     }
@@ -161,12 +174,13 @@ fn update(self: *Scene, delta: f32) !void {
             return;
         },
         GameState.START_LEVEL => {
-            game_state.level = level.level;
+            game_state.save() catch {};
             _ = try level.load();
             updateCamera(self);
             game_state.state = GameState.WAIT;
             const ans = anim.Animations.instance();
             _ = ans.addAnimation(STARTUP_WAIT_FRAMES, startPlaying);
+            _ = ans.addAnimation(13, playBackgroundMusic).?.inSeconds();
             lvl.playSoundIntro();
             return;
         },
@@ -216,12 +230,18 @@ fn update(self: *Scene, delta: f32) !void {
         // win?
         const lv = Level.instance();
         const gold_complete = lv.gold_count == 0;
-        if (gold_complete and runner.pos.y == 0 and runner.pos.yOffset == 0 and runner.in_ladder) {
+        const done = (gold_complete and runner.pos.y == 0 and runner.pos.yOffset == 0 and runner.in_ladder);
+        if (done) {
             runner.action = Action.DEAD;
             game_state.state = GameState.WAIT_NEXT;
             const ans = anim.Animations.instance();
             _ = ans.addAnimation(WIN_WAIT_SECONDS, winAnimComplete).?.inSeconds();
             lvl.playSoundOutro();
+            _ = lv.loadScene(0) catch {};
+            runnr.wave();
+            for (0..20) |_| {
+                updateCamera(self);
+            }
             return;
         }
     }
@@ -242,8 +262,8 @@ fn updateCamera(self: *Scene) void {
     const virtual_x: f32 = @as(f32, @floatFromInt(renderer.screen.width)) / 2 - virtual_width / 2;
     const virtual_y: f32 = @as(f32, @floatFromInt(renderer.screen.height)) / 2 - virtual_height / 2;
 
-    const map_width: f32 = types.tileWidth * @as(f32, @floatFromInt(level.width));
-    const map_height: f32 = types.tileHeight * @as(f32, @floatFromInt(level.height));
+    const map_width: f32 = 16 * @as(f32, @floatFromInt(level.width));
+    const map_height: f32 = 16 * @as(f32, @floatFromInt(level.height));
 
     const diff_x: f32 = virtual_width - map_width;
     const diff_y: f32 = virtual_height - map_height;
@@ -280,6 +300,7 @@ fn winAnimComplete(self: *anim.Anim) void {
     const lv = Level.instance();
     _ = lv.setNext() catch {};
     game_state.state = GameState.START_LEVEL;
+    game_state.level = lv.level;
 }
 
 fn toSpriteIndex(base: i16) usize {
@@ -301,7 +322,7 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
     const engine = game.engine.instance();
     const renderer = &engine.renderer;
 
-    const TW = types.tileWidth;
+    const TW = 16; //types.tileWidth;
 
     if (self.data) |data| {
         // try ctx.save();
@@ -311,6 +332,11 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
         // ctx.restore();
 
         try ctx.save();
+
+        if (game_state.state == GameState.WAIT_NEXT) {
+            renderer.drawText(ctx, Vec3.new(@as(f32, @floatFromInt(renderer.screen.width / 2)), @as(f32, @floatFromInt(renderer.screen.height / 3)) - 20, 0), "Level Complete", 0);
+        }
+
         ctx.translate(@floor(data.current_offset.x()), @floor(data.current_offset.y()), 0);
 
         ctx.setColor(.{ .r = 255, .g = 255, .b = 255 });
@@ -353,10 +379,10 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
             // if (g.action == Action.REBORN) continue;
             const x = gpos.x;
             const y = gpos.y;
-            const xo = gpos.xOffset;
-            const yo = gpos.yOffset;
+            const xo = @as(f32, @floatFromInt(gpos.xOffset)) * 16 / 44;
+            const yo = @as(f32, @floatFromInt(gpos.yOffset)) * 16 / 44;
             const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
-            const v2 = Vec3.new(@as(f32, @floatFromInt(xo)), @as(f32, @floatFromInt(yo)), 0);
+            const v2 = Vec3.new(xo, yo, 0);
             try ctx.save();
             ctx.translate(v1.x(), v1.y(), 0);
             ctx.translate(v2.x(), v2.y(), 0);
@@ -385,12 +411,12 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
         {
             const x = runner.pos.x;
             const y = runner.pos.y;
-            const xo = runner.pos.xOffset;
-            const yo = runner.pos.yOffset;
+            const xo = @as(f32, @floatFromInt(runner.pos.xOffset)) * 16 / 44;
+            const yo = @as(f32, @floatFromInt(runner.pos.yOffset)) * 16 / 44;
             // const t = level.tiles[x][y];
             // std.debug.print("{c}\n", .{t.c});
             const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
-            const v2 = Vec3.new(@as(f32, @floatFromInt(xo)), @as(f32, @floatFromInt(yo)), 0);
+            const v2 = Vec3.new(xo, yo, 0);
             try ctx.save();
             ctx.translate(v1.x(), v1.y(), 0);
             ctx.translate(v2.x(), v2.y(), 0);
@@ -437,9 +463,7 @@ pub const SceneVTable: Scene.SceneVTable = .{
     .cleanup = &cleanup,
 };
 
-pub fn createScene(allocator: Allocator, pack: u8, index: u16) !*Scene {
-    GameState.instance().pack = pack;
-    GameState.instance().level = @intCast(index);
+pub fn createScene(allocator: Allocator) !*Scene {
     if (scene_created) {
         return scene_instance;
     }
