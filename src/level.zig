@@ -112,6 +112,7 @@ pub const Level = struct {
     width: usize = 0,
     height: usize = 0,
     gold_count: usize = 0,
+    base_gold_count: usize = 0,
     first_render: bool = true,
 
     pub fn init(allocator: Allocator, source: u16, level: u16) !*Level {
@@ -121,6 +122,7 @@ pub const Level = struct {
             .source = source,
             .level = level,
             .gold_count = 0,
+            .base_gold_count = 0,
             .width = LEVEL_COLUMNS,
             .height = LEVEL_ROWS,
             .first_render = true,
@@ -137,6 +139,7 @@ pub const Level = struct {
             .source = source,
             .level = level,
             .gold_count = 0,
+            .base_gold_count = 0,
             .width = LEVEL_COLUMNS,
             .height = LEVEL_ROWS,
             .first_render = true,
@@ -245,6 +248,8 @@ pub const Level = struct {
         }
 
         self.first_render = true;
+        checkGold();
+        self.base_gold_count = self.gold_count;
         return self;
     }
 

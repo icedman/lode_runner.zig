@@ -128,6 +128,7 @@ fn enter(self: *Scene) game.scene.SceneError!void {
     selectLevelMenu.selected_idx = state.GameState.instance().level;
     currentMenu = &mainMenu;
     try setStartBackground(self);
+    state.GameState.instance().scene = state.GameState.SCENE_MENU;
 }
 
 fn leave(self: *Scene) void {
@@ -141,13 +142,13 @@ fn update(self: *Scene, delta: f32) !void {
     const engine = game.engine.instance();
     if (currentMenu) |mnu| {
         var update_preview = false;
-        if (engine.input_state.wasActionPressed("up") or engine.input_state.isActionDown("left")) {
+        if (engine.input.wasActionPressed("up") or engine.input.isActionDown("left")) {
             if (mnu.selected_idx > 0) {
                 mnu.selected_idx -= 1;
                 update_preview = currentMenu == &selectLevelMenu;
             }
         }
-        if (engine.input_state.wasActionPressed("down") or engine.input_state.isActionDown("right")) {
+        if (engine.input.wasActionPressed("down") or engine.input.isActionDown("right")) {
             if (mnu.selected_idx + 1 < mnu.item_count) {
                 mnu.selected_idx += 1;
                 update_preview = currentMenu == &selectLevelMenu;
@@ -163,7 +164,7 @@ fn update(self: *Scene, delta: f32) !void {
         }
 
         // activate
-        if (engine.input_state.wasActionPressed("dig_right")) {
+        if (engine.input.wasActionPressed("dig_right")) {
             const currentItem = mnu.items[mnu.selected_idx];
             var action = currentItem.id;
             if (currentMenu == &selectLevelMenu) {
@@ -191,10 +192,10 @@ fn update(self: *Scene, delta: f32) !void {
         }
 
         // back
-        if (engine.input_state.wasActionPressed("dig_left")) {
+        if (engine.input.wasActionPressed("dig_left")) {
             if (mnu.parent) |pm| {
                 currentMenu = pm;
-                if (currentMenu == &mainMenu) {
+                if (currentMenu != &selectLevelMenu) {
                     try setStartBackground(self);
                 }
             }
@@ -312,14 +313,24 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
             try drawPreview(self);
         }
     }
+    
+    if (currentMenu == &mainMenu) {
+        item_pos = item_pos.add(Vec3.new(0,40,0));
+    }
 
     if (currentMenu == &selectLevelMenu) {
         var tmp: [64]u8 = [_]u8{0} ** 64;
-        const title = std.fmt.bufPrint(&tmp, "Level {}", .{selectLevelMenu.selected_idx + 1}) catch {
+        const title = std.fmt.bufPrint(&tmp, "Level {}/{}", .{
+            selectLevelMenu.selected_idx + 1,
+            lvl.level_files[selectPackMenu.selected_idx].levels,
+        }) catch {
             return game.scene.SceneError.OutOfMemory;
         };
 
         renderer.drawText(ctx, item_pos, title, 1);
+        const v1 = item_pos.add(Vec3.new(-4, -4, 0));
+        const v2 = item_pos.add(Vec3.new(200, 20 - 4, 0));
+        renderer.drawRectangle(ctx, v1, v2);
         return;
     }
 

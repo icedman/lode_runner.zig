@@ -114,6 +114,7 @@ fn init(self: *Scene) !void {
 fn enter(self: *Scene) game.scene.SceneError!void {
     _ = self;
     game_state.newGame();
+    game_state.scene = GameState.SCENE_GAME;
 }
 
 fn leave(self: *Scene) void {
@@ -123,11 +124,12 @@ fn leave(self: *Scene) void {
 
 fn startPlaying(self: *anim.Anim) void {
     _ = self;
-    game_state.state = GameState.PLAYING;
+    game_state.state = GameState.PLAYING_INTRO;
 }
 
 fn playBackgroundMusic(self: *anim.Anim) void {
     _ = self;
+    game_state.state = GameState.PLAYING;
     lvl.playSoundGamePlay();
 }
 
@@ -141,14 +143,16 @@ fn update(self: *Scene, delta: f32) !void {
 
     anims.update(delta);
 
-    if (engine.input_state.isActionDown("dig_left")) {
+    if (engine.input.isActionDown("dig_left")) {
         long_press_b += delta;
     } else {
         long_press_b = 0;
     }
-    if (long_press_b > 3.0 or engine.input_state.wasButtonPressed(game.input.Button.INPUT_KEY_Q)) {
-        const scene = try scene_menu.createScene(self.allocator);
-        engine.setScene(@ptrCast(scene));
+    if (long_press_b > 3.0 or engine.input.wasButtonPressed(game.input.Button.INPUT_KEY_Q)) {
+        // const scene = try scene_menu.createScene(self.allocator);
+        // engine.setScene(@ptrCast(scene));
+        var an = anim.Anim{};
+        restartAfterDying(&an);
     }
 
     // process state
@@ -157,8 +161,8 @@ fn update(self: *Scene, delta: f32) !void {
             return;
         },
         GameState.WAIT_NEXT => {
-            if (engine.input_state.wasActionPressed("dig_left") or
-                engine.input_state.wasActionPressed("dig_right"))
+            if (engine.input.wasActionPressed("dig_left") or
+                engine.input.wasActionPressed("dig_right"))
             {
                 anim.Animations.instance().clear();
                 var a = anim.Anim{};
@@ -185,7 +189,7 @@ fn update(self: *Scene, delta: f32) !void {
             lvl.playSoundIntro();
             return;
         },
-        GameState.PLAYING => {
+        GameState.PLAYING, GameState.PLAYING_INTRO => {
             // enemies.count = 0;
             // ...
         },
@@ -199,25 +203,25 @@ fn update(self: *Scene, delta: f32) !void {
     var input: i16 = runner.lastLeftRight;
     // var input: i16 = Action.UNKNOWN;
     runner.lastLeftRight = Action.UNKNOWN;
-    if (engine.input_state.isActionDown("left")) {
+    if (engine.input.isActionDown("left")) {
         input = Action.LEFT;
         runner.lastLeftRight = Action.LEFT;
     }
-    if (engine.input_state.isActionDown("right")) {
+    if (engine.input.isActionDown("right")) {
         input = Action.RIGHT;
         runner.lastLeftRight = Action.RIGHT;
     }
-    if (engine.input_state.isActionDown("dig_left")) {
+    if (engine.input.isActionDown("dig_left")) {
         input = Action.DIG_LEFT;
     }
-    if (engine.input_state.isActionDown("dig_right")) {
+    if (engine.input.isActionDown("dig_right")) {
         input = Action.DIG_RIGHT;
     }
-    if (engine.input_state.isActionDown("up")) {
+    if (engine.input.isActionDown("up")) {
         input = Action.UP;
         // runner.lastLeftRight = Action.UP;
     }
-    if (engine.input_state.isActionDown("down")) {
+    if (engine.input.isActionDown("down")) {
         input = Action.DOWN;
         // runner.lastLeftRight = Action.DOWN;
     }
@@ -280,8 +284,10 @@ fn updateCamera(self: *Scene) void {
     }
     if (runner.pos.y < 16 / 3) {
         map_y -= diff_y / 2;
+        map_y += 16;
     } else if (runner.pos.y > 16 - (16 / 3)) {
         map_y += diff_y / 2;
+        map_y -= 10;
     }
     if (self.data) |data| {
         data.virtual_offset = Vec3.new(virtual_x, virtual_y, 0);
@@ -334,18 +340,16 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
 
         try ctx.save();
 
-        if (game_state.state == GameState.WAIT_NEXT) {
-            renderer.drawText(ctx, Vec3.new(@as(f32, @floatFromInt(renderer.screen.width / 2)), @as(f32, @floatFromInt(renderer.screen.height / 3)) - 20, 0), "Level Complete", 0);
-        }
-
         ctx.translate(@floor(data.current_offset.x()), @floor(data.current_offset.y()), 0);
 
         ctx.setColor(.{ .r = 255, .g = 255, .b = 255 });
 
         // draw map
-        for (0..level.height) |y| {
+        for (0..level.height+1) |y| {
             for (0..level.width) |x| {
-                const t = level.tiles[x][y];
+                const t = if (y == level.height) lvl.MapTile{
+                    .base = Tile.SOLID, 
+                } else level.tiles[x][y];
                 if (t.base == Tile.EMPTY) continue;
                 if (t.base == Tile.HLADR) continue;
                 const v1 = Vec3.new(@as(f32, @floatFromInt(TW * x)), @as(f32, @floatFromInt(TW * y)), 0);
@@ -446,6 +450,43 @@ fn draw(self: *Scene, ctx: *Context) game.scene.SceneError!void {
         }
 
         ctx.restore();
+
+        // text message
+        switch (game_state.state) {
+            GameState.WAIT, GameState.START_LEVEL, GameState.PLAYING_INTRO => {
+                var tmp: [64]u8 = [_]u8{0} ** 64;
+                const title = std.fmt.bufPrint(&tmp, "Level {}", .{game_state.level + 1}) catch {
+                    return game.scene.SceneError.OutOfMemory;
+                };
+                renderer.drawText(
+                    ctx,
+                    Vec3.new(@as(f32, @floatFromInt(renderer.screen.width / 2)), @as(f32, @floatFromInt(renderer.screen.height / 3)) - 20, 0),
+                    title,
+                    0,
+                );
+            },
+            GameState.WAIT_NEXT => {
+                renderer.drawText(
+                    ctx,
+                    Vec3.new(@as(f32, @floatFromInt(renderer.screen.width / 2)), @as(f32, @floatFromInt(renderer.screen.height / 3)) - 20, 0),
+                    "Level Complete",
+                    0,
+                );
+            },
+            GameState.PLAYING,
+            GameState.PLAYING_DIED => {
+                var tmp: [64]u8 = [_]u8{0} ** 64;
+                const title = std.fmt.bufPrint(&tmp, "Lv.{} ${}/{}", .{
+                    game_state.level + 1,
+                    level.base_gold_count - level.gold_count,
+                    level.base_gold_count,
+                }) catch {
+                    return;
+                };
+                renderer.drawText(ctx, Vec3.new(2, 2, 0), title, 1);
+            },
+            else => {},
+        }
     }
 }
 

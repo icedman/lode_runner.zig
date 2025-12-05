@@ -27,11 +27,16 @@ pub const GameState = struct {
     pub const START_LEVEL = 0x22;
     pub const PAUSE = 0x30;
     pub const PLAYING = 0x40;
-    pub const PLAYING_DIED = 0x41;
+    pub const PLAYING_INTRO = 0x41;
+    pub const PLAYING_DIED = 0x42;
     pub const GAME_WIN = 0x50;
     pub const GAME_OVER = 0x51;
 
+    pub const SCENE_MENU = 0;
+    pub const SCENE_GAME = 1;
+
     state: u8 = 0,
+    scene: u8 = 0,
 
     level: u16 = 0,
     pack: u16 = 0,

@@ -221,12 +221,12 @@ pub fn init(ctx: jok.Context) !void {
     font = try game.font.Font.init(allocator, fontImage, 16, 16);
     engine.context.setFont(font);
 
-    try engine.input_state.defineAction("dig_right", game.input.Button.INPUT_KEY_S);
-    try engine.input_state.defineAction("dig_left", game.input.Button.INPUT_KEY_A);
-    try engine.input_state.defineAction("up", game.input.Button.INPUT_KEY_UP);
-    try engine.input_state.defineAction("down", game.input.Button.INPUT_KEY_DOWN);
-    try engine.input_state.defineAction("left", game.input.Button.INPUT_KEY_LEFT);
-    try engine.input_state.defineAction("right", game.input.Button.INPUT_KEY_RIGHT);
+    try engine.input.defineAction("dig_right", game.input.Button.INPUT_KEY_S);
+    try engine.input.defineAction("dig_left", game.input.Button.INPUT_KEY_A);
+    try engine.input.defineAction("up", game.input.Button.INPUT_KEY_UP);
+    try engine.input.defineAction("down", game.input.Button.INPUT_KEY_DOWN);
+    try engine.input.defineAction("left", game.input.Button.INPUT_KEY_LEFT);
+    try engine.input.defineAction("right", game.input.Button.INPUT_KEY_RIGHT);
 
     batchpool = try @TypeOf(batchpool).init(ctx);
 }
@@ -243,14 +243,14 @@ pub fn event(ctx: jok.Context, e: jok.Event) !void {
             const kiz = @intFromEnum(jok.io.Scancode.z);
             if (ki >= kia and ki <= kiz) {
                 const btn = @intFromEnum(game.input.Button.INPUT_KEY_A) + ki - kia;
-                engine.input_state.setState(@enumFromInt(btn), pressed);
+                engine.input.setState(@enumFromInt(btn), pressed);
             }
 
             switch (k.scancode) {
-                .left => engine.input_state.setState(game.input.Button.INPUT_KEY_LEFT, pressed),
-                .right => engine.input_state.setState(game.input.Button.INPUT_KEY_RIGHT, pressed),
-                .up => engine.input_state.setState(game.input.Button.INPUT_KEY_UP, pressed),
-                .down => engine.input_state.setState(game.input.Button.INPUT_KEY_DOWN, pressed),
+                .left => engine.input.setState(game.input.Button.INPUT_KEY_LEFT, pressed),
+                .right => engine.input.setState(game.input.Button.INPUT_KEY_RIGHT, pressed),
+                .up => engine.input.setState(game.input.Button.INPUT_KEY_UP, pressed),
+                .down => engine.input.setState(game.input.Button.INPUT_KEY_DOWN, pressed),
                 else => {},
             }
         },
@@ -261,7 +261,7 @@ pub fn event(ctx: jok.Context, e: jok.Event) !void {
 pub fn update(ctx: jok.Context) !void {
     const engine = game.engine.instance();
 
-    if (engine.input_state.wasButtonPressed(game.input.Button.INPUT_KEY_Q)) {
+    if (engine.input.wasButtonPressed(game.input.Button.INPUT_KEY_Q)) {
         engine.setScene(@ptrCast(menuScene));
     }
 
@@ -291,7 +291,7 @@ pub fn update(ctx: jok.Context) !void {
 
     try engine.update(ctx.deltaSeconds());
 
-    engine.input_state.resetState();
+    engine.input.resetState();
 }
 
 pub fn draw(ctx: jok.Context) !void {
